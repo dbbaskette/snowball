@@ -200,7 +200,7 @@ function showQuiz(reason = '') {
   $('challenge-flag').hidden = !q.challenge;
   if (q.challenge && match.attempts === 0 && !reason) chirp('challenge');
   $('quiz-reason').textContent = q.challenge
-    ? (match.attempts === 0 ? 'A tougher one. Get it on the first try and the yeti flattens every rival wall and sends you their snow.' : 'The yeti went back to sleep, but the snowballs are still yours.')
+    ? (match.attempts === 0 ? 'A tougher one. Get it on the first try and the yeti flattens every rival wall and sends you their snow.' : 'The yeti dozed off, but the snowballs are still yours. It will give you another chance soon.')
     : reason || (match.solved ? 'Solve to pack more snow. The court is paused.' : 'Solve to pack your first snowballs. The court is paused while you work.');
   $('question').textContent = q.prompt;
   $('question').classList.toggle('word-problem', q.prompt.length > 34);
@@ -239,7 +239,7 @@ function submit(text, button) {
       $('next-problem').focus({ preventScroll: true });
     } else {
       $('hint').textContent = 'Not quite. ' + q.hint;
-      if (q.challenge) $('quiz-reason').textContent = 'The yeti went back to sleep, but the snowballs are still yours.';
+      if (q.challenge) $('quiz-reason').textContent = 'The yeti dozed off, but the snowballs are still yours. It will give you another chance soon.';
       answerEl.select?.();
       const reward = snowballsFor(q.tier) - match.attempts;
       $('quiz-reward').innerHTML = '<b>+' + Math.max(1, reward) + '</b> snowballs · wall repaired';
