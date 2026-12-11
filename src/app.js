@@ -63,6 +63,7 @@ function chirp(type, amount = 0) {
       case 'tier': tone(a, [660, 880], { type: 'triangle', gain: .05 }); break;
       case 'challenge': tone(a, [392, 523, 659, 784], { type: 'triangle', gain: .05, step: .08, length: .22 }); break;
       case 'roar': tone(a, [92, 74, 61], { type: 'sawtooth', gain: .11, step: .22, length: .7, bend: .6 }); tone(a, [139, 110], { type: 'square', gain: .035, step: .3, length: .8, bend: .55 }); noise(a, 1.1, { freq: 420, to: 90, gain: .5, q: .4 }); break;
+      case 'pat': noise(a, .07, { freq: 620, to: 260, gain: .16, q: .7 }); break;
       case 'stomp': noise(a, .2, { freq: 190, to: 50, gain: .6, q: .5 }); break;
       case 'smash': noise(a, .5, { freq: 1500, to: 110, gain: .7, q: .4 }); noise(a, .35, { freq: 260, to: 60, gain: .6, delay: .04 }); tone(a, [110, 70], { type: 'triangle', gain: .09, length: .3 }); break;
       default: tone(a, [510], { gain: .04 });
@@ -225,6 +226,7 @@ function showQuiz(reason = '') {
   $('tier').setAttribute('aria-label', 'Difficulty tier ' + q.tier + ' of 3');
   quizEl.classList.toggle('challenge', !!q.challenge);
   $('challenge-flag').hidden = !q.challenge;
+  if (q.challenge) arena?.prepareYeti();
   if (q.challenge && match.attempts === 0 && !reason) chirp('challenge');
   $('quiz-reason').textContent = q.challenge
     ? (match.attempts === 0 ? 'A tougher one. Get it on the first try and the yeti flattens every rival wall and sends you their snow.' : 'The yeti dozed off, but the snowballs are still yours. It will give you another chance soon.')
@@ -277,9 +279,10 @@ function submit(text, button) {
   chirp('pack');
   if (r.ice) setTimeout(() => chirp('ice'), 220);
   if (r.tierChange > 0) setTimeout(() => chirp('tier'), 420);
-  arena.repairCover();
+  const mended = arena.repairCover();
   closeQuiz();
   const parts = ['+' + r.snowballs + ' snowballs'];
+  if (mended) parts.push('rebuilding your wall');
   if (r.ice) parts.push('<b class="ice-word">+1 ice ball</b>');
   if (r.bonus) parts.push('+' + r.bonus + ' pts');
   if (r.tierChange > 0) parts.push('Tier ' + match.tier + ' unlocked');
