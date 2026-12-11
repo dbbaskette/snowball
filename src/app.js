@@ -1,4 +1,4 @@
-import { trails, Match, resultMedal, MAX_AMMO, snowballsFor } from './match.js';
+import { trails, Match, resultMedal, MAX_AMMO, snowballsFor, points } from './match.js';
 import { windSpeed } from './course.js';
 // Loaded up front so a page reload always refreshes every module together. Loading these on demand let a
 // browser pair a fresh page with a stale cached arena after a new release.
@@ -10,9 +10,10 @@ const icon = name => '<svg class="icon" aria-hidden="true"><use href="#i-' + nam
 const dialog = $('dialog');
 const coarse = matchMedia('(pointer: coarse)').matches;
 let match, arena, loading = false, paused = false, lastLauncher, noticeLife = 0, audio, ambience, emptyTimer = 0, finishing = 0;
-let sound = true, medals = {}, best = {};
+let sound = true, music = true, tune = null, medals = {}, best = {};
 try {
   sound = localStorage.getItem('frostpeak.sound') !== 'off';
+  music = localStorage.getItem('frostpeak.music') !== 'off';
   medals = JSON.parse(localStorage.getItem('frostpeak.medals') || '{}') || {};
   best = JSON.parse(localStorage.getItem('frostpeak.best') || '{}') || {};
 } catch {}
@@ -82,16 +83,42 @@ function startAmbience() {
   } catch {}
 }
 function stopAmbience() { try { ambience?.src.stop(); } catch {} ambience = null; }
+// The theme song, "December Fortress". Browsers only allow music after a tap or key press, so it starts on
+// the first one. It plays full in the lobby and drops back on the court, and further while you solve.
+function musicLevel() { return !sound || !music ? 0 : $('game').hidden ? .55 : paused ? .14 : !quizEl.hidden ? .2 : .34; }
+function startMusic() {
+  if (!sound || !music) return;
+  if (!tune) {
+    tune = new Audio('assets/december-fortress.mp3'); tune.loop = true; tune.preload = 'auto'; tune.volume = 0;
+    setInterval(() => {
+      const want = musicLevel(), next = tune.volume + (want - tune.volume) * .18;
+      tune.volume = Math.max(0, Math.min(1, Math.abs(want - next) < .004 ? want : next));
+      if (!want && tune.volume === 0 && !tune.paused) tune.pause();
+    }, 80);
+  }
+  if (tune.paused) tune.play().catch(() => {});
+}
+addEventListener('pointerdown', startMusic); addEventListener('keydown', startMusic);
+document.addEventListener('visibilitychange', () => { if (document.hidden) tune?.pause(); else startMusic(); });
 function soundUI() {
   const id = sound ? 'volume' : 'muted', label = 'Sound ' + (sound ? 'on' : 'off');
   $('sound').innerHTML = icon(id) + '<span>' + label + '</span>'; $('sound').setAttribute('aria-label', label); $('sound').setAttribute('aria-pressed', String(sound));
   $('game-sound').innerHTML = icon(id); $('game-sound').setAttribute('aria-label', sound ? 'Mute sound' : 'Enable sound');
+  const on = sound && music, tag = 'Music ' + (on ? 'on' : 'off');
+  $('music').innerHTML = icon('music') + '<span>' + tag + '</span>'; $('music').setAttribute('aria-label', tag); $('music').setAttribute('aria-pressed', String(on));
+  $('music').classList.toggle('off', !on);
 }
 function toggleSound() {
   sound = !sound; write('sound', sound ? 'on' : 'off'); soundUI();
-  if (sound) { chirp('click'); if (arena) startAmbience(); } else stopAmbience();
+  if (sound) { chirp('click'); if (arena) startAmbience(); startMusic(); } else stopAmbience();
 }
-$('sound').onclick = $('game-sound').onclick = toggleSound; soundUI();
+function toggleMusic() {
+  // Turning music on while everything is muted turns sound back on too.
+  if (!sound) { music = true; write('music', 'on'); return toggleSound(); }
+  music = !music; write('music', music ? 'on' : 'off'); soundUI(); chirp('click');
+  if (music) startMusic();
+}
+$('sound').onclick = $('game-sound').onclick = toggleSound; $('music').onclick = toggleMusic; soundUI();
 
 // ------------------------------------------------------------------ lobby
 function badges() {
@@ -131,7 +158,7 @@ function guide() {
   modal('Match guide', '<ol class="instructions">' +
     '<li>' + icon('snow') + '<div><b>Pack snow with math</b>Solve to pack 3–5 snowballs and repair your wall. Two first-try answers in a row raise the difficulty tier, and harder tiers pack more snow. A tier-3 answer on the first try adds an ice ball.</div></li>' +
     '<li>' + icon('target') + '<div><b>Aim, then choose your arc</b>Aim with the mouse or your finger. A quick click or tap throws a flat fastball. Hold to loft a lob over a snow wall, and watch the dotted arc. Crosswind bends every throw, and lobs bend the most. Lead a rival who is running.</div></li>' +
-    '<li>' + icon('flag') + '<div><b>Break walls, counter windups</b>Fastballs chip rival walls apart. Rivals patch them while they hide. Tag a rival during their windup to counter for bonus points and stop the throw. Knock out all three to win.</div></li>' +
+    '<li>' + icon('flag') + '<div><b>Break walls, counter windups</b>Fastballs chip rival walls apart. Rivals patch them while they hide. Tag a rival during their windup to counter for bonus points and stop the throw. Knock out all three to win the round; they come back faster for rounds two and three.</div></li>' +
     '<li>' + icon('duck') + '<div><b>Stay in the match</b>Hold Duck (Space or S) to hide behind your wall, or switch lanes with A/D or the arrow buttons. Rivals who see you duck will pound your wall until it breaks.</div></li>' +
     '</ol><p class="keys"><kbd>R</kbd> pack snow · <kbd>E</kbd> arm ice ball · <kbd>1</kbd>–<kbd>3</kbd> snap aim · <kbd>F</kbd> hold to throw · <kbd>Esc</kbd> pause</p>',
     'book', [[match ? 'Resume match' : 'Got it', 'action', closeDialog]]);
@@ -162,8 +189,8 @@ function hud() {
     lives.innerHTML = '<small>Hits left</small>' + Array.from({ length: match.trail.lives }, (_, i) => '<i class="' + (i < match.lives ? 'on' : '') + '"></i>').join('');
     $('game').style.setProperty('--frost', String(1 - match.lives / match.trail.lives));
   }
-  const left = match.trail.rivals - match.knockouts;
-  $('rivals-left').textContent = left + ' rival' + (left === 1 ? '' : 's') + ' left';
+  const left = match.trail.rivals - match.down;
+  $('rivals-left').textContent = 'Round ' + match.round + '/' + match.rounds + ' · ' + left + ' left';
   const combo = match.combo >= 3 ? (match.combo >= 5 ? '×2' : '×1.5') : '';
   $('combo').hidden = !combo; $('combo').textContent = combo ? combo + ' streak' : '';
 }
@@ -317,7 +344,7 @@ function finish(won) {
     const next = medal === 'Gold' ? 'Gold takes 60% accuracy, at least one counter, and 75% first-try math. You did all three.'
       : 'For gold, win with 60% throwing accuracy, at least one windup counter, and 75% of problems solved first try.';
     modal(won ? (medal + ' medal') : 'Knocked out',
-      '<p class="result-line">' + match.trail.name + ' · ' + match.knockouts + ' of ' + match.trail.rivals + ' rivals out</p>' +
+      '<p class="result-line">' + match.trail.name + ' · ' + (won ? 'all ' + match.rounds + ' rounds won' : 'reached round ' + match.round + ' of ' + match.rounds) + ' · ' + match.knockouts + ' knockouts</p>' +
       '<div class="final-score"><small>' + (record ? 'New best score' : 'Score') + '</small><b>' + match.score.toLocaleString() + '</b>' + (won && match.lifeBonus ? '<span>includes +' + match.lifeBonus + ' for hits left</span>' : '') + '</div>' +
       '<div class="result-stats"><span><b>' + accuracy + '%</b>Throwing</span><span><b>' + match.bestCombo + '</b>Best streak</span><span><b>' + match.counters + '</b>Counters</span><span><b>' + match.dodges + '</b>Dodges</span></div>' +
       '<div class="result-stats"><span><b>' + match.solved + '</b>Solved</span><span><b>' + mathRate + '%</b>First try</span><span><b>' + match.tier + '</b>Tier reached</span><span><b>' + match.blocks + '</b>Blocks</span></div>' +
@@ -337,10 +364,15 @@ function events() {
     landed: result => {
       const info = match.land(result); hud();
       if (result.out) {
-        const left = match.trail.rivals - match.knockouts;
+        const left = match.trail.rivals - match.down;
         notice(left ? '<b>' + ['Riley', 'Alex', 'Kai'][result.rival] + ' is out!</b> ' + left + ' to go' : '<b>Clean sweep!</b>', 2.2, 'good');
         chirp('out');
       } else if (result.counter) notice('<b>Counter!</b> Throw stopped', 1.4, 'good');
+      if (info.round) {
+        arena.startRound(info.round);
+        notice('<b>Round ' + (info.round - 1) + ' clear!</b> +' + points.round + ' pts · two hits back', 2.8, 'good');
+        setTimeout(() => chirp('tier'), 350);
+      }
       if (match.phase === 'done') finish(true);
       return info;
     },
@@ -351,6 +383,12 @@ function events() {
     rivalThrew: () => chirp('throw', .2),
     rebuilt: name => { if (noticeLife <= 0) notice(name + ' patched their wall', 1.2); },
     rivalOut: () => {},
+    round: n => {
+      const el = $('round-banner'), last = n === match.rounds;
+      el.innerHTML = '<small>' + (last ? 'Final round' : 'Round ' + n + ' of ' + match.rounds) + '</small><b>' + (last ? 'They want revenge' : 'They\u2019re back, and faster') + '</b>';
+      el.hidden = false; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+      chirp('challenge'); hud();
+    },
     incoming: kind => {
       if (kind === 'hit') {
         match.tagged(); chirp('hit'); hud();

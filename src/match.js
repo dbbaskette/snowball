@@ -1,24 +1,29 @@
 import { makeQuestion, checkAnswer } from './questions.js';
 
 export const trails = [
-  { grade: 4, name: 'Timberline Pass', rivals: 3, lives: 4, wind: 'Light wind', topics: 'Multi-digit operations, fractions & measurement' },
-  { grade: 5, name: 'Glacier Lake', rivals: 3, lives: 4, wind: 'Shifting wind', topics: 'Decimals, fraction operations & volume' },
-  { grade: 6, name: 'Summit Ridge', rivals: 3, lives: 4, wind: 'Strong wind', topics: 'Ratios, expressions, equations & statistics' }
+  { grade: 4, name: 'Timberline Pass', rivals: 3, lives: 5, wind: 'Light wind', topics: 'Multi-digit operations, fractions & measurement' },
+  { grade: 5, name: 'Glacier Lake', rivals: 3, lives: 5, wind: 'Shifting wind', topics: 'Decimals, fraction operations & volume' },
+  { grade: 6, name: 'Summit Ridge', rivals: 3, lives: 5, wind: 'Strong wind', topics: 'Ratios, expressions, equations & statistics' }
 ];
 
 export const MAX_AMMO = 9;
 // Harder problems pack more snow. A third-tier problem solved first try also packs an ice ball.
 export const snowballsFor = tier => [3, 4, 5][tier - 1];
 
-export const points = { tag: 100, counter: 150, moving: 50, overTop: 75, out: 150, block: 10, dodge: 25, mathTier: 40, life: 150, clear: 300, yeti: 250 };
+export const points = { tag: 100, counter: 150, moving: 50, overTop: 75, out: 150, block: 10, dodge: 25, mathTier: 40, life: 150, clear: 300, yeti: 250, round: 200 };
+// A match is three rounds. Clear the rivals and they come back faster; each round won gives two hits back.
+export const ROUNDS = 3, ROUND_HEAL = 2;
 // Every match has one yeti to call. A tougher problem comes up as the third or fourth question; solve it first
 // try and the yeti charges the rival walls. Miss it and another challenge follows a couple of problems later.
 export const CHALLENGE = { first: [2, 3], retry: 2 };
 export const comboMultiplier = combo => combo >= 5 ? 2 : combo >= 3 ? 1.5 : 1;
 
 export class Match {
-  constructor(trail, rng = Math.random, { challenges = true } = {}) {
+  constructor(trail, rng = Math.random, { challenges = true, rounds = ROUNDS } = {}) {
     this.trail = trail;
+    this.rounds = rounds;
+    this.round = 1;
+    this.down = 0;          // rivals knocked out this round
     this.rng = rng;
     this.challenges = challenges;
     this.phase = 'math';
@@ -122,15 +127,24 @@ export class Match {
       if (result.counter) { base += points.counter; this.counters++; labels.push('Counter'); }
       if (result.moving) { base += points.moving; labels.push('Moving target'); }
       if (result.overTop) { base += points.overTop; labels.push('Over the top'); }
-      if (result.out) { base += points.out; this.knockouts++; labels.push('Out'); }
+      if (result.out) { base += points.out; this.knockouts++; this.down++; labels.push('Out'); }
       gained = Math.round(base * comboMultiplier(this.combo));
     } else {
       this.combo = 0;
     }
     if (result.blocksBroken) { this.blocks += result.blocksBroken; gained += points.block * result.blocksBroken; }
     this.score += gained;
-    if (this.knockouts >= this.trail.rivals) this.win();
-    return { gained, labels, multiplier: result.kind === 'tag' ? comboMultiplier(this.combo) : 1 };
+    let round = 0;
+    if (this.down >= this.trail.rivals) {
+      if (this.round >= this.rounds) this.win();
+      else {
+        this.round++; this.down = 0; round = this.round;
+        this.score += points.round;
+        this.lives = Math.min(this.trail.lives, this.lives + ROUND_HEAL);
+      }
+    }
+    // `round` is the round that now begins, when this throw cleared the one before.
+    return { gained, labels, multiplier: result.kind === 'tag' ? comboMultiplier(this.combo) : 1, round };
   }
   dodge() {
     if (this.phase === 'done') return 0;

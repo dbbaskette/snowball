@@ -36,7 +36,7 @@ export class Arena {
 
     this.world = new World(this.scene, art, trail, { mobile: this.mobile });
     this.world.reflect(this.renderer);
-    this.squad = new Squad(trail.grade, trail.rivals);
+    this.squad = new Squad(trail.grade, trail.rivals); this.nextRound = null;
     this.forts = depths[trail.grade].map(z => new Fort({ z, columns: 4, rows: 3, blockW: .5, blockH: .36, hp: 2 }));
     this.cover = [-1, 0, 1].map(lane => new Fort({ x: lane * LANE, columns: 2, rows: 3, blockW: .62, blockH: .35, hp: 2 }));
     this.fortViews = this.forts.map(f => this.world.addWall(f));
@@ -56,11 +56,12 @@ export class Arena {
     container.append(this.glove);
     this.splat = document.createElement('div'); this.splat.className = 'screen-splat'; container.append(this.splat);
     this.splats = [1, 2, 3].map(seed => screenSplat(seed, art.powder));
+    this.flashEl = document.createElement('div'); this.flashEl.className = 'screen-flash'; container.append(this.flashEl);
 
     // Balls
     this.shots = []; this.incoming = []; this.gifts = []; this.yeti = null;
     this.ballPool = [];
-    this.time = 0; this.timeScale = 1; this.slow = 0; this.shake = 0; this.kick = 0;
+    this.time = 0; this.timeScale = 1; this.slow = 0; this.shake = 0; this.kick = 0; this.freeze = 0; this.punch = 0; this.pull = 0;
     this.lane = 0; this.duckHeld = false; this.duck = 0; this.wind = 0; this.iceArmed = false;
     this.aim = null; this.pointer = { x: 0, y: 0, active: false }; this.cooldown = 0;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -88,7 +89,7 @@ export class Arena {
     this.width = w; this.height = h;
     const aspect = w / h;
     this.camera.aspect = aspect;
-    this.camera.fov = aspect < .8 ? 54 : aspect < 1.25 ? 46 : 40;
+    this.camera.fov = this.baseFov = aspect < .8 ? 54 : aspect < 1.25 ? 46 : 40;
     this.camera.updateProjectionMatrix();
     const tan = Math.tan(this.camera.fov * Math.PI / 360);
     this.distance = Math.max(8.4, 3.9 / (tan * aspect));
@@ -239,14 +240,25 @@ export class Arena {
     return n;
   }
   resupply() { this.squad.hold(1.3); this.prev = performance.now(); }
+  // The round is won: once the last rival has tumbled and faded, the squad comes back sharper.
+  startRound(round) { this.nextRound = { round, wait: 2.9 }; }
+  beginRound() {
+    const { round } = this.nextRound; this.nextRound = null;
+    this.squad = new Squad(this.trail.grade, this.trail.rivals, undefined, round);
+    this.squad.hold(2.6);
+    this.forts.forEach(f => { if (f.repair()) this.world.puff(vec(f.x, .6, f.z + .2), { count: 14, speed: 1.4, size: .8, life: 1.1, up: 1 }); });
+    this.actors.forEach(a => { a.puppet.revive(); a.outTime = 0; a.state = ''; a.cheer = 1.8; a.scare = 0; a.splatLife = 0; a.splat.visible = false; a.contact.visible = true; });
+    this.impact(0, -1);
+    this.events.round(round);
+  }
 
   // ------------------------------------------------------------ the yeti
   // A solved challenge: the yeti charges across the court and flattens every rival wall still standing.
   callYeti() {
     if (this.yeti?.active) return false;
-    if (!this.yeti) { this.yeti = new Yeti(x => this.world.own(x), this.world.env); this.scene.add(this.yeti.root); this.yetiShadow = this.world.groundShadow(this.scene, 2.6, 1.3); }
+    if (!this.yeti) { this.yeti = new Yeti(x => this.world.own(x), this.world.env, { density: this.mobile ? .6 : 1 }); this.scene.add(this.yeti.root); this.yetiShadow = this.world.groundShadow(this.scene, 2.6, 1.3); }
     const dir = Math.random() < .5 ? -1 : 1;
-    const half = Math.tan(this.camera.fov * Math.PI / 360) * this.camera.aspect * (this.distance + 3.5) + 2.6;
+    const half = Math.tan(this.baseFov * Math.PI / 360) * this.camera.aspect * (this.distance + 3.5) + 2.6;
     const line = this.forts.map(f => [f.x, f.z]).sort((a, b) => a[0] - b[0]);
     const depth = x => {
       if (x <= line[0][0]) return line[0][1];
@@ -254,6 +266,7 @@ export class Arena {
       return line[line.length - 1][1];
     };
     this.yeti.start({ dir, from: -dir * half, to: dir * half, walls: this.forts.map(f => f.x), depth });
+    this.shake = 1; this.impact(0, -1.6); this.breath = 0;
     this.squad.hold(2 * half / 4.2 + .6);
     return true;
   }
@@ -262,10 +275,18 @@ export class Arena {
     if (y?.active) {
       const e = y.update(dt);
       this.yetiShadow.visible = !e.done; this.yetiShadow.position.set(e.x, .022, e.z + .1);
+      const back = vec(-y.k.dir, 0, 0);
+      // Snow sprays up behind him, and his roar comes out as a cloud of breath.
+      this.breath = (this.breath || 0) + dt;
+      if (this.breath > .04 && !this.reduced) {
+        this.breath = 0;
+        this.world.puff(vec(e.x - y.k.dir * .5, .15, e.z + .15), { count: 1, speed: 2.4, size: .55, life: .7, up: .5, spread: .5, dir: back });
+        if (e.roar > .45 && e.mouth) this.world.puff(e.mouth, { count: 2, speed: 2.6, size: .3, life: .5, up: .1, spread: .35, dir: vec(this.camera.position.x - e.mouth.x, -1.2, this.camera.position.z - e.mouth.z).normalize() });
+      }
       for (const sx of e.steps) {
-        this.world.puff(vec(sx, .1, e.z + .2), { count: 9, speed: 1.5, size: .6, life: .9, up: .7 });
-        this.world.chunk(vec(sx, .1, e.z + .2), { count: 4, speed: 2, up: 2 });
-        if (!this.reduced) this.shake = Math.max(this.shake, .42);
+        this.world.puff(vec(sx, .1, e.z + .2), { count: 12, speed: 1.8, size: .7, life: 1, up: .8 });
+        this.world.chunk(vec(sx, .1, e.z + .2), { count: 5, speed: 2.4, up: 2.4 });
+        if (!this.reduced) this.shake = Math.max(this.shake, .55);
         this.events.sound('stomp');
       }
       if (e.smash >= 0) this.smashWall(e.smash, y.k.dir);
@@ -287,7 +308,11 @@ export class Arena {
     for (const b of fallen) this.world.chunk(this.world.blockCenter(f, b.column, b.row), { count: 5, size: .11, speed: 3.4, up: 3.6 });
     this.world.puff(vec(f.x, .5, f.z + .2), { count: 34, speed: 3.2, size: 1, life: 1.5, up: 1.6 });
     this.world.puff(vec(f.x, .2, f.z + .3), { count: 16, speed: 1.2, size: 1.3, life: 1.9, up: .4 });
+    // A shock ring of powder racing out across the snow.
+    for (let k = 0; k < 22; k++) { const a = k / 22 * Math.PI * 2; this.world.puff(vec(f.x + Math.cos(a) * .4, .12, f.z + Math.sin(a) * .3), { count: 1, speed: 4.2, size: .85, life: .8, up: .12, spread: 0, dir: vec(Math.cos(a), 0, Math.sin(a) * .7) }); }
+    this.world.chunk(vec(f.x, .5, f.z + .2), { count: 14, speed: 4.4, up: 4.6, size: .12, dir: vec(dir * 1.6, 0, .8) });
     if (!this.reduced) this.shake = 1;
+    this.impact(.1, 1.3, true); this.slow = Math.max(this.slow, .32);
     a.scare = 1.7; a.scareDir = dir;
     for (let n = 0; n < 3; n++) this.gifts.push({ mesh: null, t: -.18 - n * .16, life: .85, arc: 1.5 + n * .25, from: vec(f.x + (n - 1) * .4, .45, f.z + .2) });
     this.events.yetiSmash(names[i], fallen.length);
@@ -324,7 +349,10 @@ export class Arena {
   }
   update(real) {
     if (this.slow > 0) { this.slow -= real; this.timeScale = this.slow > 0 ? .3 : 1; }
-    const dt = real * this.timeScale;
+    // A beat of near-stillness on a big hit, so it lands.
+    const stopped = this.freeze > 0; this.freeze = Math.max(0, this.freeze - real);
+    const dt = real * (stopped ? .03 : this.timeScale);
+    this.punch = T.MathUtils.damp(this.punch, 0, 5, real);
     const active = this.events.canAct();
     this.time += dt;
     this.wind = crosswind(this.time, this.trail.grade);
@@ -340,6 +368,7 @@ export class Arena {
     this.updateShots(dt);
     this.updateIncoming(dt);
     this.updateYeti(dt);
+    if (this.nextRound && (this.nextRound.wait -= dt) <= 0) this.beginRound();
     this.fortViews.forEach(v => this.world.placeWall(v, dt));
     this.coverViews.forEach(v => this.world.placeWall(v, dt));
     this.world.update(this.time, dt, this.wind, this.camera);
@@ -357,7 +386,11 @@ export class Arena {
     p.z = this.distance;
     const lookY = T.MathUtils.lerp(1.12, 2.05, this.duck);
     this.camera.up.set(this.reduced ? 0 : (p.x - before) / Math.max(dt, .001) * -.006, 1, 0).normalize();
-    this.camera.lookAt(p.x * .45 + (Math.random() - .5) * shake * .1, lookY + (Math.random() - .5) * shake * .1, -2.2);
+    // The view punches in on a hit, widens for the yeti, and leans toward him as he runs.
+    const fov = this.baseFov - (this.reduced ? 0 : this.punch * 2.4);
+    if (Math.abs(fov - this.camera.fov) > .01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+    this.pull = T.MathUtils.damp(this.pull, this.yeti?.active && !this.reduced ? this.yeti.root.position.x * .1 : 0, 4, dt);
+    this.camera.lookAt(p.x * .45 + this.pull + (Math.random() - .5) * shake * .1, lookY + (Math.random() - .5) * shake * .1, -2.2);
     this.camera.updateMatrixWorld();
     this.container.style.setProperty('--parallax', (-p.x * 7).toFixed(1) + 'px');
     this.container.style.setProperty('--lift', (this.duck * 3).toFixed(2) + '%');
@@ -444,7 +477,13 @@ export class Arena {
       const hit = firstContact(shot.prev, next, this.forts, bodies);
       shot.prev = next;
       const done = hit || shot.elapsed > shot.time + 1.2 || next.z < -40;
-      if (!done) { this.place(shot, next); continue; }
+      if (!done) {
+        this.place(shot, next);
+        // A wake of powder behind every throw; ice balls and charged lobs leave a longer one.
+        shot.wake = (shot.wake || 0) + dt;
+        if (shot.wake > .03 && !this.reduced) { shot.wake = 0; this.world.puff(vec(next.x, next.y, next.z), { count: shot.ice ? 2 : 1, speed: .25, size: shot.ice ? .26 : .17, life: shot.ice ? .55 : .36, up: .1, spread: .6 }); }
+        continue;
+      }
       this.shots.splice(this.shots.indexOf(shot), 1); this.free(shot.mesh);
       const at = hit ? vec(hit.point.x, hit.point.y, hit.kind === 'ground' ? hit.point.z : (hit.fort?.z ?? hit.body.z)) : vec(next.x, next.y, next.z);
       const dir = vec(shot.v.x, 0, shot.v.z).normalize().multiplyScalar(-.6);
@@ -465,7 +504,12 @@ export class Arena {
         this.world.burst(vec(at.x, at.y, at.z + .15), { power: 1.1, dir, ice: shot.ice });
         result = { kind: 'tag', counter: res.counter, moving, out: res.out, overTop: wasHiding && shot.apex > this.forts[b.index].height(1) + .6, rival: b.index };
         if (res.counter) this.squad.hold(1.2);
-        if (res.out) { this.slow = this.squad.standing.length ? .45 : 1.1; this.events.rivalOut(names[b.index], b.index); }
+        this.impact(res.out ? .12 : res.counter ? .08 : .05, res.out ? 1.2 : res.counter ? .9 : .5, res.out);
+        if (res.out) {
+          this.slow = this.squad.standing.length ? .45 : 1.1; this.events.rivalOut(names[b.index], b.index);
+          this.world.chunk(vec(at.x, at.y, at.z + .2), { count: 12, speed: 3.2, up: 3, size: .07 });
+          this.shake = Math.max(this.shake, .5);
+        }
         this.events.sound('tag');
       } else if (hit?.kind === 'ground') {
         this.world.burst(vec(at.x, .05, at.z), { power: .8, dir });
@@ -493,7 +537,7 @@ export class Arena {
         this.shake = Math.max(this.shake, .45);
         this.events.incoming(res.broken.length ? 'breach' : 'blocked');
       } else if (hit?.kind === 'body') {
-        this.shake = 1; this.hitSplat();
+        this.shake = 1; this.hitSplat(); this.impact(.07, -.8);
         const thrower = this.actors[shot.from]; if (thrower) thrower.cheer = 1.1;
         this.events.incoming('hit');
       } else if (hit?.kind === 'ground') {
@@ -509,6 +553,12 @@ export class Arena {
     s.position.set(p.x, .025, p.z);
     const fade = T.MathUtils.clamp(1 - p.y / 5, .25, 1);
     s.scale.set(.32 * fade + .05, .32 * fade + .05, 1);
+  }
+  // Hit-stop, a zoom punch and (for the biggest moments) a flash of white.
+  impact(freeze, punch, flash = false) {
+    if (this.reduced) return;
+    this.freeze = Math.max(this.freeze, freeze); this.punch = Math.abs(punch) > Math.abs(this.punch) ? punch : this.punch;
+    if (flash) { this.flashEl.classList.remove('show'); void this.flashEl.offsetWidth; this.flashEl.classList.add('show'); }
   }
   hitSplat() {
     const el = this.splat;

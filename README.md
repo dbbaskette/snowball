@@ -4,7 +4,7 @@
 
 **[Play the Alpine Math League](https://dbbaskette.github.io/snowball/)**
 
-A first-person HTML and Three.js snowball match for grades 4–6. Solve a math problem to pack snowballs, then aim through a crosswind at three rivals hiding behind snow-block walls. Knock all three out before they land four hits on you.
+A first-person HTML and Three.js snowball match for grades 4–6. Solve a math problem to pack snowballs, then aim through a crosswind at three rivals hiding behind snow-block walls. Knock all three out and they come back faster: win three rounds before they land five hits on you.
 
 ## How a match works
 
@@ -13,16 +13,18 @@ A first-person HTML and Three.js snowball match for grades 4–6. Solve a math p
 - **Read the rivals.** They peek, step out into the gaps, wind up, and throw one at a time. A hit during the windup is a counter: it stops the throw and scores extra. Moving targets and over-the-top hits also score bonuses, and consecutive hits build a combo.
 - **Defend yourself.** Hold Duck to drop behind your own wall, or change between three lanes, each with its own wall. A rival who sees you duck aims at the wall, and it crumbles block by block.
 - **Math is the supply line.** A correct answer packs 3, 4, or 5 snowballs depending on the difficulty tier, and patches your wall. Each miss costs one snowball of the reward; the first miss gives a hint and the second shows the worked steps. Every problem is sized to solve in your head in a few seconds, so the level comes from the idea and not from long arithmetic. Problems get harder as you answer first try and ease off after misses. A tier 3 problem solved first try, or every third first-try answer in a row, earns an ice ball that does double damage. The court is paused while you work, and you can pack more snow at any time.
+- **Win three rounds.** Clear the rivals and they pop back up behind rebuilt walls with shorter windups, quicker throws and sharper aim. From round two a second rival sometimes throws right behind the first. Each round you win scores a bonus and gives two hits back.
 - **Call the yeti.** Once in every match, as your third or fourth problem, a tougher challenge comes up: one tier harder, or a first look at the next grade. Solve it on the first try and a yeti charges across the court, flattens every rival wall, and sends the snow to you as snowballs, with a 250-point bonus. Missing a challenge costs nothing, and another one comes round a couple of problems later until the yeti has had its run.
+- **Theme song.** "December Fortress", an original song written for the game, starts on your first tap, plays through the lobby and drops back while you are on the court or solving. Music has its own switch next to the sound button.
 - **Play for a medal.** Winning earns bronze. Silver needs 40% throwing accuracy and half the problems solved first try. Gold needs 60% accuracy, a windup counter, and 75% first try. Each arena keeps your best medal and score on the device.
 
 ## Arenas
 
 | Grade | Arena | Rivals | Wind | Math |
 | --- | --- | --- | --- | --- |
-| 4 | Timberline Pass | 3 rivals, 2 hits each, slow windups | Light | Multi-digit multiplication, division with remainders, fraction operations and comparison, decimal fractions, measurement conversion, area and perimeter, angles, multi-step problems |
-| 5 | Glacier Lake | 3 rivals, 3 hits each | Shifting | Decimal operations, powers of ten, order of operations, unlike-denominator fractions, fraction multiplication and division, division by two-digit numbers, volume |
-| 6 | Summit Ridge | 3 rivals, 3 hits each, fast windups | Strong | Ratios, unit rates and percents, fraction and decimal division, exponents, GCF and LCM, expressions and one-step equations, rational numbers, area, mean and median |
+| 4 | Timberline Pass | 3 rounds of 3 rivals, 2 hits each, slow windups | Light | Multi-digit multiplication, division with remainders, fraction operations and comparison, decimal fractions, measurement conversion, area and perimeter, angles, multi-step problems |
+| 5 | Glacier Lake | 3 rounds of 3 rivals, 2 hits each (3 in the final round) | Shifting | Decimal operations, powers of ten, order of operations, unlike-denominator fractions, fraction multiplication and division, division by two-digit numbers, volume |
+| 6 | Summit Ridge | 3 rounds of 3 rivals, 2 hits each (3 from round two), fast windups | Strong | Ratios, unit rates and percents, fraction and decimal division, exponents, GCF and LCM, expressions and one-step equations, rational numbers, area, mean and median |
 
 Every problem is tagged with its Common Core standard, which is shown above the problem. [docs/math-levels.md](docs/math-levels.md) lists each problem type by grade and tier.
 
@@ -47,7 +49,7 @@ Run `npm test` for the question bank, flight and wall physics, rival behavior, s
 
 ## Artwork and libraries
 
-The built-in image generation tool produced the [title artwork](assets/alpine-circuit.webp), the [forest](assets/course-4.webp), [glacier](assets/course-5.webp), and [summit](assets/course-6.webp) panoramas, the [athlete photographs](assets/players.webp), the [packed-snow surface](assets/packed-snow.webp), and the [first-person glove](assets/glove.webp). The rivals are jointed three-dimensional figures built and animated in code: padded jackets, snow pants, mitts, and boots lit by the arena's sun and sky, with each athlete's photographed helmet, goggles, and face on the head. Spring-driven joints and planted-foot leg solving carry them through crouching, peeking, dashing, the windup and throw, flinches, and knockout tumbles. The yeti is built the same way, under a coat of generated fur. The snow walls, drifts, snowfall, sparkle, and impact effects are generated in code, and throws, walls, and collisions run in world space.
+The built-in image generation tool produced the [title artwork](assets/alpine-circuit.webp), the [forest](assets/course-4.webp), [glacier](assets/course-5.webp), and [summit](assets/course-6.webp) panoramas, the [athlete photographs](assets/players.webp), the [packed-snow surface](assets/packed-snow.webp), and the [first-person glove](assets/glove.webp). The rivals are jointed three-dimensional figures built and animated in code: padded jackets, snow pants, mitts, and boots lit by the arena's sun and sky, with each athlete's photographed helmet, goggles, and face on the head. Spring-driven joints and planted-foot leg solving carry them through crouching, peeking, dashing, the windup and throw, flinches, and knockout tumbles. The yeti is built the same way: a sculpted face with a heavy brow, deep-set eyes that blink, a broad nose, gums and fangs, under a pelt of thousands of fine-haired locks that sag with gravity, stream behind it as it runs and ripple in the wind. Its charge is staged with a roar of breath, snow kicked up behind it, and a beat of slow motion and a ring of powder at every wall. The snow walls, drifts, snowfall, sparkle, and impact effects are generated in code, and throws, walls, and collisions run in world space.
 
 Three.js r170 ships under its [MIT license](vendor/three-LICENSE.txt). Barlow Condensed and Bricolage Grotesque ship with [their SIL Open Font Licenses](assets/fonts/).
 

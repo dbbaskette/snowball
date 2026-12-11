@@ -101,7 +101,7 @@ test('Every rival throw is announced by a full windup, one rival at a time', () 
   }
 });
 test('Higher courses give less warning and throw more often', () => {
-  const [a, b, c] = [4, 5, 6].map(rivalRules);
+  const [a, b, c] = [4, 5, 6].map(grade => rivalRules(grade));
   assert.ok(a.windup > b.windup && b.windup > c.windup);
   assert.ok(a.gap[0] > b.gap[0] && b.gap[0] > c.gap[0]);
   assert.ok(a.aimError > c.aimError);
@@ -110,7 +110,7 @@ test('Tagging a rival mid-windup is a counter that cancels the throw', () => {
   const squad = new Squad(5, 3, seeded(5)), r = squad.rivals[0];
   r.set('windup', 1);
   const res = r.hit(1);
-  assert.equal(res.counter, true); assert.equal(res.out, false); assert.equal(r.hp, 2);
+  assert.equal(res.counter, true); assert.equal(res.out, false); assert.equal(r.hp, squad.rules.hp - 1);
   const events = []; for (let i = 0; i < 120; i++) r.update(1 / 60, events);
   assert.equal(events.filter(e => e.type === 'throw').length, 0);
 });
@@ -134,3 +134,21 @@ test('Flattening a wall removes every block and it can be rebuilt', () => {
   assert.equal(fallen.length, 12); assert.equal(fort.blocks().length, 0); assert.equal(fort.height(1), 0);
   assert.ok(fort.restoreOne()); assert.equal(fort.blocks().length, 1);
 });
+test('Each round the rivals come back sharper, and later rounds can throw in volleys', () => {
+  for (const grade of [4, 5, 6]) {
+    const [a, b, c] = [1, 2, 3].map(round => rivalRules(grade, round));
+    assert.ok(a.windup > b.windup && b.windup > c.windup);
+    assert.ok(a.gap[0] > b.gap[0] && b.gap[0] > c.gap[0]);
+    assert.ok(a.aimError > b.aimError && b.aimError > c.aimError);
+    assert.ok(c.hp >= a.hp); assert.equal(a.volley, 0); assert.ok(c.volley > b.volley);
+    assert.ok(c.windup >= .7, 'still time to react');
+  }
+  // Round one never has two rivals winding up together; the final round sometimes does.
+  const overlap = round => {
+    const squad = new Squad(6, 3, seeded(41), round); let most = 0;
+    for (let i = 0; i < 60 * 240; i++) { squad.update(1 / 60); most = Math.max(most, squad.rivals.filter(r => ['step', 'windup'].includes(r.state)).length); }
+    return most;
+  };
+  assert.equal(overlap(1), 1); assert.equal(overlap(3), 2);
+});
+

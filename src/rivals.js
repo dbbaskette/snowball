@@ -4,19 +4,24 @@
 
 const between = (rng, [a, b]) => a + (b - a) * rng();
 
-export function rivalRules(grade) {
-  const g = Math.max(0, Math.min(2, grade - 4));
+// Each round the rivals come back sharper: shorter windups, less time between throws, better aim,
+// and (from round two) a chance that a second rival throws right behind the first.
+export function rivalRules(grade, round = 1) {
+  const g = Math.max(0, Math.min(2, grade - 4)), k = Math.max(0, Math.min(2, round - 1));
+  const pace = [[1, .9, .8], [1, .86, .74], [1, .82, .68]][g][k];
   return {
-    hp: [2, 3, 3][g],
-    windup: [1.25, 1.05, .9][g],          // seconds of visible warning before release
+    round: k + 1,
+    hp: [[2, 2, 2], [2, 2, 3], [2, 3, 3]][g][k],
+    windup: [1.25, 1.05, .9][g] * [1, .95, .9][k],          // seconds of visible warning before release
     flight: [.8, .72, .64][g],             // seconds for a rival snowball to reach you
-    gap: [[3.2, 4.8], [2.6, 3.9], [2.1, 3.2]][g], // seconds between throws, before knockouts speed it up
-    strafe: [.2, .32, .45][g],             // chance a rival steps out from the wall to throw
+    gap: [[3.2, 4.8], [2.6, 3.9], [2.1, 3.2]][g].map(s => s * pace), // seconds between throws, before knockouts speed it up
+    volley: [[0, 0, .2], [0, .15, .3], [0, .2, .4]][g][k], // chance a second rival follows straight after a throw
+    strafe: [.2, .32, .45][g] + .1 * k,    // chance a rival steps out from the wall to throw
     peek: [.4, .45, .5][g],
     rebuild: [4.6, 3.6, 2.8][g],           // seconds hidden before patching a block
-    aimError: [.34, .24, .15][g],          // meters of random aim error
+    aimError: [.34, .24, .15][g] * [1, .9, .8][k], // meters of random aim error
     duckAware: [.25, .45, .65][g],         // chance to aim low at your wall when you are ducking
-    grace: [4.5, 4, 3.5][g]
+    grace: k ? 2.4 : [4.5, 4, 3.5][g]
   };
 }
 
@@ -105,8 +110,9 @@ export class Rival {
 }
 
 export class Squad {
-  constructor(grade, count, rng = Math.random) {
-    this.rules = rivalRules(grade);
+  constructor(grade, count, rng = Math.random, round = 1) {
+    this.rules = rivalRules(grade, round);
+    this.chain = false;
     this.rng = rng;
     this.rivals = Array.from({ length: count }, (_, i) => new Rival(i, this.rules, rng));
     this.cooldown = this.rules.grace;
@@ -120,9 +126,11 @@ export class Squad {
     const events = [];
     for (const r of this.rivals) r.update(dt, events);
     const busy = this.rivals.some(r => ['step', 'windup', 'release'].includes(r.state));
-    if (canThrow && !busy) this.cooldown -= dt;
-    if (canThrow && !busy && this.cooldown <= 0) {
+    const free = !busy || this.chain;
+    if (canThrow && free) this.cooldown -= dt;
+    if (canThrow && free && this.cooldown <= 0) {
       const ready = this.rivals.filter(r => ['hide', 'peek'].includes(r.state));
+      if (!ready.length) this.chain = false;
       if (ready.length) {
         // Prefer a rival that did not throw last time.
         const pool = ready.length > 1 ? ready.filter(r => r.index !== this.last) : ready;
@@ -131,7 +139,9 @@ export class Squad {
         this.last = rival.index;
         if (rival.state === 'windup') events.push({ type: 'windup', rival });
         const speedUp = Math.pow(.84, this.knockedOut);
-        this.cooldown = between(this.rng, this.rules.gap) * speedUp;
+        // A volley: one more rival lets fly half a second behind this one.
+        this.chain = !this.chain && ready.length > 1 && this.rng() < this.rules.volley;
+        this.cooldown = this.chain ? .55 : between(this.rng, this.rules.gap) * speedUp;
       }
     }
     return events;
