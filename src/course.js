@@ -114,6 +114,8 @@ export class Fort {
     this.stacks[c].push(block);
     return { added: block.id, column: c, row: this.stacks[c].length - 1 };
   }
+  // Any block missing or cracked?
+  get worn() { return this.stacks.some(stack => stack.length < this.rows || stack.some(block => block.hp < this.maxHp)); }
   repair() {
     let changed = 0;
     while (this.restoreOne()) changed++;

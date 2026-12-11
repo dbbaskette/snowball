@@ -8,18 +8,18 @@ const between = (rng, [a, b]) => a + (b - a) * rng();
 // and (from round two) a chance that a second rival throws right behind the first.
 export function rivalRules(grade, round = 1) {
   const g = Math.max(0, Math.min(2, grade - 4)), k = Math.max(0, Math.min(2, round - 1));
-  const pace = [[1, .9, .8], [1, .86, .74], [1, .82, .68]][g][k];
+  const pace = [[1, .9, .8], [1, .86, .74], [1, .86, .72]][g][k];
   return {
     round: k + 1,
     hp: [[2, 2, 2], [2, 2, 3], [2, 3, 3]][g][k],
     windup: [1.25, 1.05, .9][g] * [1, .95, .9][k],          // seconds of visible warning before release
     flight: [.8, .72, .64][g],             // seconds for a rival snowball to reach you
-    gap: [[3.2, 4.8], [2.6, 3.9], [2.1, 3.2]][g].map(s => s * pace), // seconds between throws, before knockouts speed it up
+    gap: [[3.2, 4.8], [2.6, 3.9], [2.35, 3.55]][g].map(s => s * pace), // seconds between throws, before knockouts speed it up
     volley: [[0, 0, .2], [0, .15, .3], [0, .2, .4]][g][k], // chance a second rival follows straight after a throw
     strafe: [.2, .32, .45][g] + .1 * k,    // chance a rival steps out from the wall to throw
     peek: [.4, .45, .5][g],
     rebuild: [4.6, 3.6, 2.8][g],           // seconds hidden before patching a block
-    aimError: [.34, .24, .15][g] * [1, .9, .8][k], // meters of random aim error
+    aimError: [.34, .24, .18][g] * [1, .9, .8][k], // meters of random aim error
     duckAware: [.25, .45, .65][g],         // chance to aim low at your wall when you are ducking
     grace: k ? 2.4 : [4.5, 4, 3.5][g]
   };

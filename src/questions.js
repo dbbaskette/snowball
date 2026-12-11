@@ -262,7 +262,8 @@ const G4 = {
         data: { area, side } };
     } },
     { id: 'g4-pattern', topic: 'Number patterns', standard: '4.OA.C.5', gen(r) {
-      const m = pick(r, [2, 3]), k = ri(r, 1, 5), sign = r() < 0.5 ? 1 : -1, start = ri(r, 2, 6), nth = m === 3 ? 4 : 5;
+      // The first two numbers are given, so the rule is shown working once before it has to be used.
+      const m = pick(r, [2, 3]), k = ri(r, 1, 5), sign = r() < 0.5 ? 1 : -1, start = ri(r, 2, 6), nth = 4;
       const terms = [start];
       while (terms.length < nth) {
         const t = terms[terms.length - 1] * m + sign * k;
@@ -271,9 +272,11 @@ const G4 = {
       }
       const v = terms[nth - 1];
       if (v > 120) return null;
-      return { prompt: `A pattern starts at ${start}. Rule: × ${m}, then ${sign > 0 ? '+' : '−'} ${k}. What is the ${nth}th term?`, ...num(v),
-        hint: 'Apply both parts of the rule to each term to get the next one; the starting number is the 1st term.',
-        steps: [`Terms: ${terms.slice(0, -1).join(', ')}, …`, `${terms[nth - 2]} × ${m} ${sign > 0 ? '+' : '−'} ${k} = ${v}`],
+      const op = sign > 0 ? '+' : '−', word = sign > 0 ? 'add' : 'subtract', place = ['1st', '2nd', '3rd', '4th'];
+      const step = i => `${place[i]} number: ${terms[i - 1]} × ${m} ${op} ${k} = ${terms[i]}`;
+      return { prompt: `To get the next number in this pattern, multiply by ${m}, then ${word} ${k}. The pattern begins ${terms[0]}, ${terms[1]}, … What is the 4th number?`, ...num(v),
+        hint: `See how the 2nd number was made: ${terms[0]} × ${m} ${op} ${k} = ${terms[1]}. Do the same to ${terms[1]}, then once more.`,
+        steps: [step(1) + ' (given)', step(2), step(3)],
         data: { start, m, k, sign, nth } };
     } },
     { id: 'g4-multistep', topic: 'Multi-step word problems', standard: '4.OA.A.3', gen(r) {

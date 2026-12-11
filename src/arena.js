@@ -13,6 +13,9 @@ const vec = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const lerpN = (a, b, t) => a + (b - a) * t;
 
 
+// Scratch objects for aiming, reused every frame.
+const AIM = { ray: new T.Raycaster(), point: new T.Vector2(), wall: new T.Plane(new T.Vector3(0, 0, 1), 0), ground: new T.Plane(new T.Vector3(0, 1, 0), 0) };
+
 export class Arena {
   constructor(container, overlay, trail, events, art) {
     Object.assign(this, { container, overlay, trail, events, art });
@@ -36,7 +39,7 @@ export class Arena {
 
     this.world = new World(this.scene, art, trail, { mobile: this.mobile });
     this.world.reflect(this.renderer);
-    this.squad = new Squad(trail.grade, trail.rivals); this.nextRound = null;
+    this.squad = new Squad(trail.grade, trail.rivals); this.nextRound = null; this.mending = []; this.mendClock = 0;
     this.forts = depths[trail.grade].map(z => new Fort({ z, columns: 4, rows: 3, blockW: .5, blockH: .36, hp: 2 }));
     this.cover = [-1, 0, 1].map(lane => new Fort({ x: lane * LANE, columns: 2, rows: 3, blockW: .62, blockH: .35, hp: 2 }));
     this.fortViews = this.forts.map(f => this.world.addWall(f));
@@ -92,8 +95,12 @@ export class Arena {
     this.camera.fov = this.baseFov = aspect < .8 ? 54 : aspect < 1.25 ? 46 : 40;
     this.camera.updateProjectionMatrix();
     const tan = Math.tan(this.camera.fov * Math.PI / 360);
-    this.distance = Math.max(8.4, 3.9 / (tan * aspect));
-    this.spread = Math.min(3.35, tan * (this.distance + 1.5) * aspect * .62);
+    // An upright phone is far taller than the court is wide: fitting all three walls would leave the rivals
+    // tiny. So you stand half again closer there, and the view turns to follow your aim (see updateCamera).
+    const fit = Math.max(8.4, 3.9 / (tan * aspect)), close = aspect < .7 ? 1.5 : 1;
+    this.distance = Math.max(8.4, fit / close);
+    this.reach = close > 1 ? 1.6 : 0;
+    this.spread = Math.min(3.35, tan * (fit + 1.5) * aspect * .62);
     this.forts.forEach((f, i) => { f.x = (i - 1) * this.spread; });
     this.cover.forEach(f => { f.z = this.distance - COVER_GAP; });
     this.fortViews.forEach(v => this.world.placeWall(v, 0));
@@ -105,17 +112,38 @@ export class Arena {
     this.updateActors(0);
     this.render();
   }
-  // Drop resolution on slow devices so the match stays smooth.
+  // Drop resolution on slow devices so the match stays smooth, but only where that actually helps. A screen
+  // capped at 30 frames a second (a phone saving battery, an embedded view) looks slow and is not: there a
+  // lower resolution buys nothing, so the drop is tried once, measured, and taken back.
   adapt(dt) {
+    if (document.hidden || dt >= .05) { this.frameTimes.length = 0; return; }   // a hitch or a hidden tab says nothing
     this.frameTimes.push(dt);
     if (this.frameTimes.length < 90) return;
     const avg = this.frameTimes.reduce((a, b) => a + b) / this.frameTimes.length;
     this.frameTimes.length = 0;
-    if (avg > 1 / 40 && this.pixelRatio > .8) {
-      this.pixelRatio = Math.max(.8, this.pixelRatio - .25);
-      this.renderer.setPixelRatio(this.pixelRatio); this.renderer.setSize(this.width, this.height, false);
-      this.world.resize(this.height, this.pixelRatio);
+    const set = ratio => {
+      this.pixelRatio = ratio;
+      this.renderer.setPixelRatio(ratio); this.renderer.setSize(this.width, this.height, false);
+      this.world.resize(this.height, ratio);
+    };
+    const trial = this.trial;
+    if (trial) {
+      this.trial = null;
+      if (avg > trial.avg * .88) { set(trial.from); this.floor = trial.from; return; }   // no faster: put it back and stop trying
     }
+    if (avg > 1 / 40 && this.pixelRatio > Math.max(.8, this.floor || 0)) {
+      this.trial = { from: this.pixelRatio, avg };
+      set(Math.max(.8, this.pixelRatio - .25));
+    }
+  }
+  // Build the yeti and compile its shaders ahead of time, so the charge starts without a stutter.
+  prepareYeti() {
+    if (this.yeti) return;
+    this.yeti = new Yeti(x => this.world.own(x), this.world.env, { density: this.mobile ? .6 : 1 });
+    this.scene.add(this.yeti.root); this.yetiShadow = this.world.groundShadow(this.scene, 2.6, 1.3); this.yetiShadow.visible = false;
+    this.yeti.root.visible = true; this.yeti.root.position.set(0, -50, 0);
+    try { this.renderer.compile(this.scene, this.camera); } catch {}
+    this.yeti.root.visible = false;
   }
 
   // ------------------------------------------------------------ input
@@ -211,11 +239,11 @@ export class Arena {
       const d = Math.hypot(s.x - point.x, s.y - point.y);
       if (d < best) { best = d; depth = a.mesh.position.z; }
     });
-    const ray = new T.Raycaster();
-    ray.setFromCamera(new T.Vector2(point.x / this.width * 2 - 1, 1 - point.y / this.height * 2), this.camera);
-    const out = vec();
-    if (!ray.ray.intersectPlane(new T.Plane(vec(0, 0, 1), -depth), out) || out.y < 0) {
-      if (!ray.ray.intersectPlane(new T.Plane(vec(0, 1, 0), 0), out)) out.copy(ray.ray.at(30, vec()));
+    const ray = AIM.ray, out = vec();
+    ray.setFromCamera(AIM.point.set(point.x / this.width * 2 - 1, 1 - point.y / this.height * 2), this.camera);
+    AIM.wall.constant = -depth;
+    if (!ray.ray.intersectPlane(AIM.wall, out) || out.y < 0) {
+      if (!ray.ray.intersectPlane(AIM.ground, out)) ray.ray.at(30, out);
     }
     return out;
   }
@@ -234,10 +262,20 @@ export class Arena {
     this.lane = next; return true;
   }
   setDuck(on) { this.duckHeld = on; if (on) { this.aim = null; this.world.showPreview(null); } }
-  repairCover() {
-    let n = 0; for (const f of this.cover) n += f.repair();
-    if (n) this.cover.forEach((f, i) => this.world.puff(vec(f.x, .9, f.z + .2), { count: 5, speed: .6, size: .5, life: .9 }));
-    return n;
+  // Walls are rebuilt in front of you, a block at a time, once the court is live again.
+  mend(forts) {
+    let any = false;
+    for (const f of forts) if (f.worn && !this.mending.includes(f)) { this.mending.push(f); any = true; }
+    return any;
+  }
+  repairCover() { return this.mend(this.cover); }
+  updateMending(dt) {
+    if (!this.mending.length || (this.mendClock -= dt) > 0) return;
+    const f = this.mending.shift(), res = f.restoreOne();
+    if (!res) return;
+    this.mending.push(f); this.mendClock = .05;
+    this.world.puff('healed' in res ? vec(f.x, f.height(1) * .6, f.z + .15) : this.world.blockCenter(f, res.column, res.row), { count: 3, speed: .6, size: .34, life: .6, up: .5 });
+    this.events.sound('pat');
   }
   resupply() { this.squad.hold(1.3); this.prev = performance.now(); }
   // The round is won: once the last rival has tumbled and faded, the squad comes back sharper.
@@ -246,7 +284,7 @@ export class Arena {
     const { round } = this.nextRound; this.nextRound = null;
     this.squad = new Squad(this.trail.grade, this.trail.rivals, undefined, round);
     this.squad.hold(2.6);
-    this.forts.forEach(f => { if (f.repair()) this.world.puff(vec(f.x, .6, f.z + .2), { count: 14, speed: 1.4, size: .8, life: 1.1, up: 1 }); });
+    this.mend(this.forts);
     this.actors.forEach(a => { a.puppet.revive(); a.outTime = 0; a.state = ''; a.cheer = 1.8; a.scare = 0; a.splatLife = 0; a.splat.visible = false; a.contact.visible = true; });
     this.impact(0, -1);
     this.events.round(round);
@@ -256,7 +294,7 @@ export class Arena {
   // A solved challenge: the yeti charges across the court and flattens every rival wall still standing.
   callYeti() {
     if (this.yeti?.active) return false;
-    if (!this.yeti) { this.yeti = new Yeti(x => this.world.own(x), this.world.env, { density: this.mobile ? .6 : 1 }); this.scene.add(this.yeti.root); this.yetiShadow = this.world.groundShadow(this.scene, 2.6, 1.3); }
+    this.prepareYeti();
     const dir = Math.random() < .5 ? -1 : 1;
     const half = Math.tan(this.baseFov * Math.PI / 360) * this.camera.aspect * (this.distance + 3.5) + 2.6;
     const line = this.forts.map(f => [f.x, f.z]).sort((a, b) => a[0] - b[0]);
@@ -305,6 +343,7 @@ export class Arena {
   }
   smashWall(i, dir) {
     const f = this.forts[i], fallen = f.flatten(), a = this.actors[i];
+    this.mending = this.mending.filter(x => x !== f);
     for (const b of fallen) this.world.chunk(this.world.blockCenter(f, b.column, b.row), { count: 5, size: .11, speed: 3.4, up: 3.6 });
     this.world.puff(vec(f.x, .5, f.z + .2), { count: 34, speed: 3.2, size: 1, life: 1.5, up: 1.6 });
     this.world.puff(vec(f.x, .2, f.z + .3), { count: 16, speed: 1.2, size: 1.3, life: 1.9, up: .4 });
@@ -368,7 +407,8 @@ export class Arena {
     this.updateShots(dt);
     this.updateIncoming(dt);
     this.updateYeti(dt);
-    if (this.nextRound && (this.nextRound.wait -= dt) <= 0) this.beginRound();
+    // Rounds change and walls go back up only while you are on the court to see it.
+    if (active) { this.updateMending(dt); if (this.nextRound && (this.nextRound.wait -= dt) <= 0) this.beginRound(); }
     this.fortViews.forEach(v => this.world.placeWall(v, dt));
     this.coverViews.forEach(v => this.world.placeWall(v, dt));
     this.world.update(this.time, dt, this.wind, this.camera);
@@ -390,9 +430,19 @@ export class Arena {
     const fov = this.baseFov - (this.reduced ? 0 : this.punch * 2.4);
     if (Math.abs(fov - this.camera.fov) > .01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     this.pull = T.MathUtils.damp(this.pull, this.yeti?.active && !this.reduced ? this.yeti.root.position.x * .1 : 0, 4, dt);
-    this.camera.lookAt(p.x * .45 + this.pull + (Math.random() - .5) * shake * .1, lookY + (Math.random() - .5) * shake * .1, -2.2);
+    // On an upright phone the view turns toward the side your finger is aiming at, past a calm middle zone.
+    let turn = 0;
+    if (this.reach && this.aim && (this.aim.moved || this.held() > .18)) {
+      const f = this.pointer.x / this.width * 2 - 1;
+      turn = Math.sign(f) * Math.max(0, Math.abs(f) - .25) / .75 * this.reach;
+    }
+    this.pan = T.MathUtils.damp(this.pan || 0, turn, turn ? 4.5 : 3, dt);
+    const lookX = p.x * .45 + this.pull + this.pan;
+    this.camera.lookAt(lookX + (Math.random() - .5) * shake * .1, lookY + (Math.random() - .5) * shake * .1, -2.2);
     this.camera.updateMatrixWorld();
-    this.container.style.setProperty('--parallax', (-p.x * 7).toFixed(1) + 'px');
+    // The far scenery slides with the turn, by as much as the lens says it should.
+    const lens = this.height / 2 / Math.tan(this.camera.fov * Math.PI / 360);
+    this.container.style.setProperty('--parallax', (-p.x * 7 - this.pan / (p.z + 2.2) * lens).toFixed(1) + 'px');
     this.container.style.setProperty('--lift', (this.duck * 3).toFixed(2) + '%');
   }
   updateActors(dt) {
@@ -558,7 +608,8 @@ export class Arena {
   impact(freeze, punch, flash = false) {
     if (this.reduced) return;
     this.freeze = Math.max(this.freeze, freeze); this.punch = Math.abs(punch) > Math.abs(this.punch) ? punch : this.punch;
-    if (flash) { this.flashEl.classList.remove('show'); void this.flashEl.offsetWidth; this.flashEl.classList.add('show'); }
+    if (flash) { this.flashEl.classList.remove('show'); void this.flashEl.offsetWidth; this.flashEl.classList.add('show'); }    // Phones that can buzz give hits a thump in the hand.
+    if (this.mobile && navigator.userActivation?.hasBeenActive) try { navigator.vibrate?.(flash ? [30, 40, 70] : freeze > .05 ? 28 : 12); } catch {}
   }
   hitSplat() {
     const el = this.splat;
@@ -601,7 +652,8 @@ export class Arena {
       const tag = this.tags[i], a = this.actors[i], f = this.forts[i];
       const top = Math.max(a.puppet.top + .42, f.height(1) + .45);
       const p = this.screen(vec(a.mesh.position.x, top, a.mesh.position.z));
-      tag.style.transform = 'translate(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px) translate(-50%,-100%)';
+      const edge = Math.min(46, this.width / 2);   // keep the name readable when its wall is half off an upright phone
+      tag.style.transform = 'translate(' + T.MathUtils.clamp(p.x, edge, this.width - edge).toFixed(1) + 'px,' + p.y.toFixed(1) + 'px) translate(-50%,-100%)';
       const state = r.out ? 'out' : r.winding ? 'windup' : r.exposed ? 'open' : 'cover';
       const key = state + r.hp;
       if (tag.dataset.key !== key) {

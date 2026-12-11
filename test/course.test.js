@@ -74,11 +74,14 @@ test('A broken column opens a lane for fastballs', () => {
 });
 test('Rebuilding heals cracks first, then restacks, and repair restores everything', () => {
   const fort = wall();
+  assert.equal(fort.worn, false);
   fort.damage(-.8, .1, 1); for (let i = 0; i < 4; i++) fort.damage(.8, .1, 1);
+  assert.equal(fort.worn, true);
   assert.ok(fort.restoreOne().healed !== undefined);
   assert.ok(fort.restoreOne().added !== undefined);
   assert.ok(fort.repair() > 0);
   assert.equal(fort.integrity(), 1); assert.equal(fort.restoreOne(), null);
+  assert.equal(fort.worn, false);
 });
 
 function seeded(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }

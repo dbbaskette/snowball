@@ -292,6 +292,8 @@ export class Yeti {
     }
     shag(this.jaw, 150, (at, n) => { const a = r() * Math.PI - Math.PI / 2, d = .6 + r() * .4; n.set(Math.sin(a) * .7, -.75, Math.cos(a) * .35).normalize(); at.set(Math.sin(a) * .17 * d, -.13 - r() * .03, .16 + Math.cos(a) * .13 * d); }, 1.25, .5, .9);
     this.mouth = group(head, 0, MOUTH - .03, .4);
+    // Teeth, gums, lids and the like are too small to need shadows of their own; the skull and horns cast them.
+    head.traverse(o => { if (o.isMesh && o.material !== skin && o.material !== horn) o.castShadow = false; });
 
     // ---- limbs: long shaggy arms ending in huge leathery hands, short thick legs
     this.arms = [-1, 1].map(side => {

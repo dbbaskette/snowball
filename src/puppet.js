@@ -1,5 +1,6 @@
 // Rival athletes as jointed 3D figures: padded jacket, snow pants, mitts and boots built from rounded forms,
-// lit by the scene's own sun and sky, with each athlete's photographed helmet, goggles and face on the head.
+// lit by the scene's own sun and sky, under a modelled helmet, goggles, hair and hood, with each athlete's own
+// photographed face on the head.
 // Joints are driven by damped springs toward the pose each moment calls for, and the legs are solved so the
 // boots stay planted on the snow.
 import * as T from '../vendor/three.module.min.js';
@@ -8,7 +9,7 @@ const TAU = Math.PI * 2;
 const SCALE = 1.06;
 const { clamp, lerp } = T.MathUtils;
 // Joint-to-joint lengths in metres for an eleven-year-old in winter gear.
-export const LEN = { hip: .105, thigh: .37, shin: .37, ankle: .1, waist: .1, shoulderY: .3, shoulderX: .215, neck: .385, upper: .26, fore: .24, hand: .1, headY: .125, headR: [.15, .185, .155] };
+export const LEN = { hip: .105, thigh: .37, shin: .37, ankle: .1, waist: .1, shoulderY: .3, shoulderX: .19, neck: .385, upper: .26, fore: .24, hand: .1, headY: .15, headR: [.103, .12, .112] };
 export const outfits = [
   { jacket: '#c2511c', panel: '#2a2b31', pants: '#202125', glove: '#141518', boot: '#33343a', gaiter: '#1d1e22' },
   { jacket: '#1f6f6a', panel: '#1b2741', pants: '#a58652', glove: '#16171b', boot: '#3a3b40', gaiter: '#20242c' },
@@ -63,12 +64,12 @@ function shinSkin(color, seed) {
   const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.wrapS = T.RepeatWrapping;
   return tex;
 }
-// The athlete's own helmet, goggles and face from the ready-pose photograph, padded out to the edges with the
-// helmet and collar colours so it wraps cleanly round the front of the head.
+// What the ready-pose photograph gives each athlete: their own face (from under the goggles to the chin,
+// feathered into their skin tone so it sits on a modelled head), and the colours of their helmet and gaiter.
 function faceSkin(image, column) {
   const size = 512, [cell, sg] = sheet(size, size);
   sg.drawImage(image, column * size, 0, size, size, 0, 0, size, size);
-  let y0 = 8, cx = size / 2, hw = 96, top = [40, 40, 46], low = [30, 32, 38];
+  let y0 = 8, cx = size / 2, hw = 90, top = [40, 40, 46], low = [30, 32, 38], skin = [212, 160, 132];
   try {
     const a = sg.getImageData(0, 0, size, size).data;
     const solid = (x, y) => a[(y * size + x) * 4 + 3] > 128;
@@ -79,15 +80,37 @@ function faceSkin(image, column) {
     if (hi > lo) { cx = (lo + hi) / 2; hw = clamp(hi - lo, 70, 130); }
     const pick = (x, y) => { let n = 0; const sum = [0, 0, 0]; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const k = ((Math.round(y) + j) * size + Math.round(x) + i) * 4; if (a[k + 3] > 200) { sum[0] += a[k]; sum[1] += a[k + 1]; sum[2] += a[k + 2]; n++; } } return n ? sum.map(v => v / n) : null; };
     top = pick(cx, y0 + 16) || top;
-    low = pick(cx, y0 + hw * 1.36 * 1.16 * .9) || low;
+    low = pick(cx, y0 + hw * 1.58) || low;
+    skin = pick(cx + hw * .04, y0 + hw * 1.07) || skin;
   } catch { /* A canvas that cannot be read keeps the defaults, which are close. */ }
-  const w = Math.round(hw * 1.36), h = Math.round(w * 1.16), css = v => `rgb(${v.map(Math.round).join(',')})`;
-  const [c, g] = sheet(w, h);
-  const fill = g.createLinearGradient(0, 0, 0, h); fill.addColorStop(0, css(top)); fill.addColorStop(.42, css(top)); fill.addColorStop(.7, css(low)); fill.addColorStop(1, css(low));
-  g.fillStyle = fill; g.fillRect(0, 0, w, h);
-  g.drawImage(cell, cx - w / 2, y0 - 3, w, h, 0, 0, w, h);
+  const css = v => `rgb(${v.map(Math.round).join(',')})`, n = 128;
+  const [f, fg] = sheet(n, n), [c, g] = sheet(n, n);
+  fg.imageSmoothingQuality = 'high';
+  fg.drawImage(cell, cx + hw * (.04 - FACE.w / 2), y0 + hw * FACE.top, hw * FACE.w, hw * FACE.h, 0, 0, n, n);
+  const fade = fg.createRadialGradient(n / 2, n * .47, n * .27, n / 2, n * .47, n * .52);
+  fade.addColorStop(0, 'rgba(0,0,0,1)'); fade.addColorStop(1, 'rgba(0,0,0,0)');
+  fg.globalCompositeOperation = 'destination-in'; fg.fillStyle = fade; fg.fillRect(0, 0, n, n);
+  g.fillStyle = css(skin); g.fillRect(0, 0, n, n); g.drawImage(f, 0, 0);
   const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
-  return { tex, top: new T.Color().setRGB(top[0] / 255, top[1] / 255, top[2] / 255, T.SRGBColorSpace), low: new T.Color().setRGB(low[0] / 255, low[1] / 255, low[2] / 255, T.SRGBColorSpace) };
+  const tone = v => new T.Color().setRGB(v[0] / 255, v[1] / 255, v[2] / 255, T.SRGBColorSpace);
+  return { tex, top: tone(top), low: tone(low), skin: tone(skin) };
+}
+// A mirrored goggle lens: sky above, a ridge line across the middle, and a streak of glare.
+function lensSkin([light, mid, deep]) {
+  const [c, g] = sheet(128, 64);
+  g.beginPath();
+  g.moveTo(14, 5); g.lineTo(114, 5); g.quadraticCurveTo(126, 7, 125, 24); g.quadraticCurveTo(123, 50, 100, 58);
+  g.quadraticCurveTo(80, 62, 72, 46); g.quadraticCurveTo(64, 38, 56, 46); g.quadraticCurveTo(48, 62, 28, 58);
+  g.quadraticCurveTo(5, 50, 3, 24); g.quadraticCurveTo(2, 7, 14, 5); g.closePath(); g.clip();
+  const sky = g.createLinearGradient(0, 0, 0, 64); sky.addColorStop(0, light); sky.addColorStop(.5, mid); sky.addColorStop(1, deep);
+  g.fillStyle = sky; g.fillRect(0, 0, 128, 64);
+  g.fillStyle = 'rgba(255,255,255,.26)'; g.beginPath(); g.moveTo(0, 36);
+  for (const [x, y] of [[18, 28], [34, 34], [52, 22], [70, 33], [88, 25], [108, 34], [128, 29]]) g.lineTo(x, y);
+  g.lineTo(128, 40); g.lineTo(0, 42); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.moveTo(20, 6); g.lineTo(44, 6); g.lineTo(26, 30); g.lineTo(10, 30); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.22)'; g.beginPath(); g.moveTo(52, 6); g.lineTo(60, 6); g.lineTo(42, 30); g.lineTo(36, 30); g.fill();
+  const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace;
+  return tex;
 }
 
 // ------------------------------------------------------------ shapes
@@ -104,14 +127,86 @@ function taper(top, bottom, length) {
   for (let i = 0; i <= 8; i++) { const a = i / 8 * Math.PI / 2; points.push(new T.Vector2(Math.max(.001, Math.cos(a) * top), Math.sin(a) * top)); }
   return new T.LatheGeometry(points, 16);
 }
-function headHalves() {
-  const [rx, ry, rz] = LEN.headR;
-  const front = new T.SphereGeometry(1, 28, 22, 0, Math.PI), back = new T.SphereGeometry(1, 20, 22, Math.PI, Math.PI);
-  front.scale(rx, ry, rz); back.scale(rx, ry, rz);
-  // Project the photograph straight onto the front of the head.
-  const p = front.attributes.position, uv = front.attributes.uv;
-  for (let i = 0; i < p.count; i++) uv.setXY(i, .5 + p.getX(i) / rx * .44, .53 + p.getY(i) / ry * .485);
-  return { front, back };
+// ------------------------------------------------------------ head
+// The head is built the way the athletes are dressed in their photographs: a modelled head with the athlete's
+// own face on the front, a hard-shell helmet with ear pads over it, mirrored goggles pushed up on the brow with
+// their strap round the helmet, hair showing underneath, and a gaiter and bunched hood at the neck.
+// Sizes are metres; the helmeted head is about a sixth of the athlete's height.
+const HEAD = { skull: [.078, .1, .088], shell: [.103, .098, .112], shellAt: [0, .022, -.008], goggle: .036, scale: 1.08 };
+// Where the face sits in the photograph, in helmet-widths from the helmet's top and centre, and on the head.
+const FACE = { w: .72, top: .78, h: .64, wide: .148, crown: .043, tall: .132 };
+const LENS = [['#ffd98a', '#f0641e', '#6e1408'], ['#a8f1ff', '#2a86e6', '#1b2c8c'], ['#ffc8f0', '#dc3f9f', '#52187a']];
+const HAIR = ['#3d2a1e', '#5c3520', '#1c1517'];
+function skull() {
+  const [rx, ry, rz] = HEAD.skull, geo = new T.SphereGeometry(1, 36, 28), p = geo.attributes.position, uv = geo.attributes.uv;
+  const bell = (x, y, cx, cy, s) => Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (2 * s * s));
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    x *= 1 - T.MathUtils.smoothstep(-y, .15, .95) * .24;                                   // narrowing to the chin
+    if (z > 0) z *= 1 + bell(x, y, 0, -.14, .15) * .16 + bell(x, y, 0, -.76, .2) * .06;     // nose and chin
+    p.setXYZ(i, x * rx, y * ry, z * rz);
+    // The photograph goes straight onto the front; everything else is plain skin.
+    if (z > 0) uv.setXY(i, .5 + x * rx / FACE.wide, 1 - (FACE.crown - y * ry) / FACE.tall); else uv.setXY(i, 0, 0);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+function shell(color) {
+  const [rx, ry, rz] = HEAD.shell, geo = new T.SphereGeometry(1, 44, 30), p = geo.attributes.position, ss = T.MathUtils.smoothstep;
+  const colors = new Float32Array(p.count * 3), liner = new T.Color('#121317');
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const az = Math.atan2(x, z), a = Math.abs(az);
+    // The rim runs at brow height across the face, down over the ears, and up a little at the nape.
+    const rim = lerp(lerp(.3, -.72, ss(a, .62, 1)), -.42, ss(a, 1.9, 2.5)), under = rim - y;
+    if (under > 0) {
+      // Everything below the rim folds back inside, which gives the shell its edge and dark lining.
+      const ring = Math.sqrt(1 - rim * rim) * (1 - Math.min(.3, under * .6));
+      x = Math.sin(az) * ring; z = Math.cos(az) * ring; y = rim - Math.min(.25, under * .3);
+    }
+    (under > 0 ? liner : color).toArray(colors, i * 3);
+    p.setXYZ(i, x * rx, y * ry, z * rz);
+  }
+  geo.setAttribute('color', new T.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+// A band wrapped round the front of the head: the goggle lens and its frame.
+function band(spread, half, radii) {
+  return new T.SphereGeometry(1, 24, 6, Math.PI / 2 - spread, spread * 2, Math.PI / 2 - half, half * 2).scale(...radii);
+}
+// Turn a shape's faces the other way out.
+const flip = geo => { const ix = geo.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 2]; ix[i + 2] = t; } return geo; };
+const blob = (x, y, z, segments = 10) => new T.SphereGeometry(1, segments, Math.max(6, segments - 2)).scale(x, y, z);
+// Every piece of the head and neck: [shape, material, x, y, z, tilt]. Head pieces turn with the head; the rest
+// ride on the shoulders.
+function headParts(index, face, own) {
+  const y = LEN.headY, [sx, sy, sz] = HEAD.shellAt, gy = y + HEAD.goggle, geo = {}, head = [], neck = [];
+  const add = (list, name, shape, mat, x = 0, py = 0, z = 0, tilt = 0) => { geo[name] = geo[name] || own(shape()); list.push([geo[name], mat, x, py, z, tilt]); };
+  add(head, 'skull', skull, 'face', 0, y, 0);
+  add(head, 'shell', () => shell(face.top), 'helmet', sx, y + sy, sz);
+  add(head, 'strap', () => new T.TorusGeometry(1, .04, 6, 36).rotateX(Math.PI / 2).scale(.097, .42, .1055), 'trim', 0, gy + .012, sz);
+  add(head, 'frame', () => band(1.04, .43, [.0945, .1, .108]), 'trim', 0, gy, 0);
+  add(head, 'lens', () => band(.97, .37, [.096, .1, .1105]), 'lens', 0, gy, 0);
+  // Hair: tufts at the temples for everyone, then each athlete's own.
+  for (const side of [-1, 1]) add(head, 'tuft', () => blob(.011, .034, .02), 'hair', side * .073, y - .018, .04);
+  if (index === 1) {
+    // A braid over the front of one shoulder.
+    for (let i = 0; i < 8; i++) add(neck, 'plait', () => blob(.017, .024, .016), 'hair', -.07 - i * .003, LEN.neck + .1 - i * .03, .05 + Math.min(i, 4) * .013, i % 2 ? .4 : -.4);
+  } else if (index === 2) {
+    // Curls crowding out from under the helmet.
+    for (const side of [-1, 1]) for (const [dx, dy, dz] of [[.074, .02, .04], [.08, -.012, .028], [.076, -.042, .02], [.066, -.03, .05], [.07, -.062, -.01], [.05, -.07, -.06]])
+      add(head, 'curl', () => blob(.021, .021, .021, 8), 'hair', side * dx, y + dy, dz);
+    add(head, 'curl', () => blob(.021, .021, .021, 8), 'hair', 0, y - .075, -.075);
+  } else {
+    for (const side of [-1, 1]) add(head, 'lock', () => blob(.018, .03, .03), 'hair', side * .072, y - .04, .012);
+    add(head, 'nape', () => blob(.06, .03, .03), 'hair', 0, y - .055, -.07);
+  }
+  // Neck gaiter up to the chin, and the jacket's hood bunched behind it.
+  add(neck, 'gaiter', () => new T.CylinderGeometry(.06, .078, .1, 18), 'gaiter', 0, LEN.neck + .03, .004);
+  add(neck, 'hoodRoll', () => flip(new T.TorusGeometry(.094, .048, 10, 22, Math.PI * 1.3).rotateZ(-Math.PI * .15).rotateX(-Math.PI / 2).scale(1.05, 1.2, 1.1)), 'sleeve', 0, LEN.neck + .02, -.03);
+  add(neck, 'hoodBag', () => blob(.125, .11, .065, 14), 'sleeve', 0, LEN.neck - .06, -.125);
+  return { head, neck };
 }
 
 // Everything one athlete's figure shares: materials, textures and shapes.
@@ -120,33 +215,25 @@ export function makeKit(image, index, own, look = {}) {
   const mats = [];
   const cloth = (color, extra = {}) => { const m = own(new T.MeshStandardMaterial({ color, roughness: .86, metalness: 0, bumpMap: bump, bumpScale: 3, ...extra })); mats.push(m); return m; };
   const jacketMap = own(jacketSkin(o)), shinMap = own(shinSkin(o.pants, index + 11)), faceMap = own(face.tex);
-  const halves = headHalves(), back = own(halves.back), front = own(halves.front);
-  // The back of the head: helmet above, hair and gaiter below.
-  const colors = new Float32Array(back.attributes.position.count * 3), tone = new T.Color();
-  for (let i = 0; i < back.attributes.position.count; i++) {
-    const y = back.attributes.position.getY(i) / LEN.headR[1];
-    tone.copy(face.top).lerp(face.low, T.MathUtils.smoothstep(-y, .1, .32)).toArray(colors, i * 3);
-  }
-  back.setAttribute('color', new T.BufferAttribute(colors, 3));
-  const profile = [[.02, -.2], [.19, -.21], [.208, -.17], [.204, -.06], [.196, .02], [.204, .12], [.214, .22], [.204, .29], [.16, .345], [.105, .375], [.08, .4], [.02, .41]].map(([r, y]) => new T.Vector2(r, y));
-  const torso = own(new T.LatheGeometry(profile, 28)); torso.scale(1, 1, .74);
+  const lensMap = own(lensSkin(LENS[index])), parts = headParts(index, face, own);
+  // The hem hangs wider than the thighs, the way a padded jacket does.
+  const profile = [[.02, -.19], [.226, -.2], [.24, -.165], [.23, -.07], [.208, .02], [.204, .12], [.214, .22], [.204, .29], [.16, .345], [.105, .375], [.08, .4], [.02, .41]].map(([r, y]) => new T.Vector2(r, y));
+  const torso = own(new T.LatheGeometry(profile, 28)); torso.scale(.9, 1, .7);
   const plain = props => { const m = own(new T.MeshStandardMaterial(props)); mats.push(m); return m; };
   return {
-    outfit: o, mats,
+    outfit: o, mats, head: parts.head, neck: parts.neck,
     geo: {
-      torso, front, back,
+      torso,
       pelvis: own(new T.SphereGeometry(1, 20, 14).scale(.17, .12, .135)),
-      shoulder: own(new T.SphereGeometry(.1, 16, 12)),
-      upper: own(limb(.086, LEN.upper)), fore: own(taper(.08, .066, LEN.fore)),
-      cuff: own(new T.CylinderGeometry(.07, .073, .05, 14)),
+      shoulder: own(new T.SphereGeometry(.086, 16, 12)),
+      upper: own(limb(.079, LEN.upper)), fore: own(taper(.074, .062, LEN.fore)),
+      cuff: own(new T.CylinderGeometry(.066, .069, .05, 14)),
       mitt: own(new T.SphereGeometry(1, 14, 12).scale(.07, .09, .058)),
       thumb: own(new T.SphereGeometry(.03, 8, 8)),
-      thigh: own(taper(.108, .094, LEN.thigh)), shin: own(new T.CylinderGeometry(.09, .1, LEN.shin, 18, 1).translate(0, -LEN.shin / 2, 0)),
+      thigh: own(taper(.102, .092, LEN.thigh)), shin: own(new T.CylinderGeometry(.09, .1, LEN.shin, 18, 1).translate(0, -LEN.shin / 2, 0)),
       knee: own(new T.SphereGeometry(.092, 14, 10)),
-      hood: own(new T.SphereGeometry(1, 16, 12).scale(.15, .075, .09)),
       boot: own(new T.CapsuleGeometry(.07, .15, 5, 12).rotateX(Math.PI / 2).scale(1.05, .9, 1).translate(0, -.03, .055)),
-      sole: own(new T.BoxGeometry(.15, .03, .3).translate(0, -.085, .055)),
-      collar: own(new T.CylinderGeometry(.082, .092, .075, 18)),
+      sole: own(new T.CapsuleGeometry(.074, .16, 4, 12).rotateX(Math.PI / 2).scale(1.1, .26, 1.03).translate(0, -.083, .055)),
       ball: own(new T.SphereGeometry(.075, 16, 12))
     },
     mat: {
@@ -154,8 +241,11 @@ export function makeKit(image, index, own, look = {}) {
       pants: cloth(o.pants, { roughness: .9 }), shin: cloth('#ffffff', { map: shinMap, roughness: .9 }),
       glove: cloth(o.glove, { roughness: .7 }), boot: cloth(o.boot, { roughness: .6, bumpScale: .6 }), sole: cloth('#16171a', { roughness: .9 }),
       gaiter: cloth(o.gaiter, { roughness: .95 }),
-      face: plain({ map: faceMap, roughness: .55, emissive: new T.Color(look.tint || '#ffffff'), emissiveMap: faceMap, emissiveIntensity: .42 }),
-      helmet: plain({ vertexColors: true, roughness: .42 }),
+      face: plain({ map: faceMap, roughness: .62, emissive: new T.Color(look.tint || '#ffffff'), emissiveMap: faceMap, emissiveIntensity: .3 }),
+      helmet: plain({ vertexColors: true, roughness: .3 }),
+      lens: plain({ map: lensMap, alphaTest: .5, roughness: .12, metalness: .35, emissive: '#ffffff', emissiveMap: lensMap, emissiveIntensity: .55 }),
+      trim: plain({ color: '#17181c', roughness: .62 }),
+      hair: cloth(HAIR[index], { roughness: .95, bumpScale: 5 }),
       ball: plain({ color: '#ffffff', roughness: .95, emissive: '#9fb4d6', emissiveIntensity: .25 })
     }
   };
@@ -212,12 +302,11 @@ export class Puppet {
     part(this.body, G.pelvis, m.pants, 0, -.03, 0);
     this.spine = group(this.body, 0, LEN.waist, 0); this.spine.rotation.order = 'YXZ';
     part(this.spine, G.torso, m.jacket);
-    part(this.spine, G.collar, m.gaiter, 0, LEN.neck + .012, .004);
-    part(this.spine, G.hood, m.sleeve, 0, LEN.neck - .03, -.085);
-    this.head = group(this.spine, 0, LEN.neck, 0); this.head.rotation.order = 'YXZ';
-    part(this.head, G.front, m.face, 0, LEN.headY, 0); part(this.head, G.back, m.helmet, 0, LEN.headY, 0);
+    this.head = group(this.spine, 0, LEN.neck, 0); this.head.rotation.order = 'YXZ'; this.head.scale.setScalar(HEAD.scale);
+    const dress = (parent, list) => { for (const [geo, mat, x, y, z, tilt] of list) part(parent, geo, m[mat], x, y, z).rotation.z = tilt; };
+    dress(this.spine, kit.neck); dress(this.head, kit.head);
     this.arms = [-1, 1].map(side => {
-      part(this.spine, G.shoulder, m.panel, side * (LEN.shoulderX - .008), LEN.shoulderY - .004, 0);
+      part(this.spine, G.shoulder, m.sleeve, side * (LEN.shoulderX - .008), LEN.shoulderY - .004, 0);
       const upper = group(this.spine, side * LEN.shoulderX, LEN.shoulderY, 0); upper.rotation.order = 'ZXY';
       part(upper, G.upper, m.sleeve);
       const fore = group(upper, 0, -LEN.upper, 0); part(fore, G.fore, m.sleeve);
@@ -420,6 +509,6 @@ export class Puppet {
       leg.boot.rotation.set(foot.lift * 2.5 + kick * 2.2, p.turn * .75 + side * .22, 0, 'YXZ');
     });
     root.updateMatrixWorld(true);
-    this.top = this.head.getWorldPosition(_v).y + (LEN.headY + LEN.headR[1]) * SCALE * Math.max(.5, Math.cos(p.bow + p.curl + p.headPitch));
+    this.top = this.head.getWorldPosition(_v).y + (LEN.headY + LEN.headR[1]) * HEAD.scale * SCALE * Math.max(.5, Math.cos(p.bow + p.curl + p.headPitch));
   }
 }
