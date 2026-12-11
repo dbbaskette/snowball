@@ -1,0 +1,145 @@
+import { makeQuestion, checkAnswer } from './questions.js';
+
+export const trails = [
+  { grade: 4, name: 'Timberline Pass', rivals: 3, lives: 4, wind: 'Light wind', topics: 'Multi-digit operations, fractions & measurement' },
+  { grade: 5, name: 'Glacier Lake', rivals: 3, lives: 4, wind: 'Shifting wind', topics: 'Decimals, fraction operations & volume' },
+  { grade: 6, name: 'Summit Ridge', rivals: 3, lives: 4, wind: 'Strong wind', topics: 'Ratios, expressions, equations & statistics' }
+];
+
+export const MAX_AMMO = 9;
+// Harder problems pack more snow. A third-tier problem solved first try also packs an ice ball.
+export const snowballsFor = tier => [3, 4, 5][tier - 1];
+
+export const points = { tag: 100, counter: 150, moving: 50, overTop: 75, out: 150, block: 10, dodge: 25, mathTier: 40, life: 150, clear: 300 };
+export const comboMultiplier = combo => combo >= 5 ? 2 : combo >= 3 ? 1.5 : 1;
+
+export class Match {
+  constructor(trail, rng = Math.random) {
+    this.trail = trail;
+    this.rng = rng;
+    this.phase = 'math';
+    this.score = 0;
+    this.ammo = 0;
+    this.ice = 0;
+    this.lives = trail.lives;
+    this.taken = 0;
+    this.knockouts = 0;
+    this.combo = 0;
+    this.bestCombo = 0;
+    this.shots = 0;
+    this.hits = 0;
+    this.counters = 0;
+    this.dodges = 0;
+    this.blocks = 0;
+    this.tier = 1;
+    this.mathStreak = 0;
+    this.solved = 0;
+    this.firstTry = 0;
+    this.asked = 0;
+    this.recent = [];
+    this.question = this.nextQuestion();
+  }
+  nextQuestion() {
+    const q = makeQuestion(this.trail.grade, this.tier, { rng: this.rng, avoid: this.recent });
+    this.recent = [q.id, ...this.recent].slice(0, 4);
+    this.attempts = 0;
+    this.asked++;
+    return q;
+  }
+  // Open the sideline at any time to pack more snow (the court pauses while you solve).
+  openSideline() {
+    if (this.phase === 'done') return false;
+    this.phase = 'math';
+    return true;
+  }
+  // Returns {correct, reveal, reward}. Two misses reveal a worked solution instead.
+  submit(text) {
+    if (this.phase !== 'math') return { correct: false };
+    const q = this.question;
+    if (!checkAnswer(q, text)) {
+      this.attempts++;
+      this.mathStreak = 0;
+      return { correct: false, reveal: this.attempts >= 2 };
+    }
+    const first = this.attempts === 0;
+    const snowballs = Math.max(1, snowballsFor(q.tier) - this.attempts);
+    const ice = first && (q.tier === 3 || (this.mathStreak + 1) % 3 === 0) ? 1 : 0;
+    const bonus = first ? points.mathTier * q.tier : 0;
+    this.solved++;
+    if (first) { this.firstTry++; this.mathStreak++; } else this.mathStreak = 0;
+    this.ammo = Math.min(MAX_AMMO, this.ammo + snowballs);
+    this.ice = Math.min(3, this.ice + ice);
+    this.score += bonus;
+    const before = this.tier;
+    // Two first-try answers in a row move up a tier; needing a second try steps down.
+    if (first && this.mathStreak % 2 === 0) this.tier = Math.min(3, this.tier + 1);
+    if (!first) this.tier = Math.max(1, this.tier - 1);
+    this.phase = 'field';
+    this.question = this.nextQuestion();
+    return { correct: true, reward: { snowballs, ice, bonus, first, tierChange: this.tier - before } };
+  }
+  // After a revealed solution, move on to a fresh, slightly easier problem.
+  skip() {
+    this.tier = Math.max(1, this.tier - 1);
+    this.question = this.nextQuestion();
+  }
+  throwBall(ice = false) {
+    if (this.phase !== 'field' || this.ammo < 1) return false;
+    this.ammo--;
+    this.shots++;
+    if (ice && this.ice > 0) { this.ice--; return 'ice'; }
+    return 'snow';
+  }
+  // result: {kind:'tag'|'wall'|'miss', counter, moving, overTop, out, blocksBroken}
+  land(result) {
+    let gained = 0;
+    const labels = [];
+    if (result.kind === 'tag') {
+      this.hits++;
+      this.combo++;
+      this.bestCombo = Math.max(this.bestCombo, this.combo);
+      let base = points.tag;
+      if (result.counter) { base += points.counter; this.counters++; labels.push('Counter'); }
+      if (result.moving) { base += points.moving; labels.push('Moving target'); }
+      if (result.overTop) { base += points.overTop; labels.push('Over the top'); }
+      if (result.out) { base += points.out; this.knockouts++; labels.push('Out'); }
+      gained = Math.round(base * comboMultiplier(this.combo));
+    } else {
+      this.combo = 0;
+    }
+    if (result.blocksBroken) { this.blocks += result.blocksBroken; gained += points.block * result.blocksBroken; }
+    this.score += gained;
+    if (this.knockouts >= this.trail.rivals) this.win();
+    return { gained, labels, multiplier: result.kind === 'tag' ? comboMultiplier(this.combo) : 1 };
+  }
+  dodge() {
+    if (this.phase === 'done') return 0;
+    this.dodges++;
+    this.score += points.dodge;
+    return points.dodge;
+  }
+  tagged() {
+    if (this.phase === 'done') return;
+    this.taken++;
+    this.lives--;
+    this.combo = 0;
+    if (this.lives <= 0) { this.lives = 0; this.phase = 'done'; this.result = 'lost'; }
+  }
+  win() {
+    if (this.phase === 'done') return;
+    this.phase = 'done';
+    this.result = 'won';
+    this.lifeBonus = this.lives * points.life;
+    this.score += points.clear + this.lifeBonus;
+  }
+  get accuracy() { return this.shots ? this.hits / this.shots : 0; }
+  get mathRate() { return this.solved ? this.firstTry / this.solved : 0; }
+}
+
+export function resultMedal(match) {
+  if (match.result !== 'won') return null;
+  const math = match.mathRate;
+  if (match.accuracy >= .6 && match.counters > 0 && math >= .75) return 'Gold';
+  if (match.accuracy >= .4 && math >= .5) return 'Silver';
+  return 'Bronze';
+}
