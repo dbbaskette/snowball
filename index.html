@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#173f35">
-  <meta name="description" content="A woodland snowball showdown for grades 4–6. Solve math puzzles, pack your snowballs, and play in three alpine arenas.">
+  <meta name="description" content="A mountain snowball tournament for grades 4–6. Solve math puzzles, pack your snowballs, and play in three alpine arenas.">
   <title>Snowball Showdown · Frostpeak Arcade</title>
   <link rel="icon" href="assets/crest.svg" type="image/svg+xml">
-  <link rel="preload" href="assets/showdown.webp" as="image">
+  <link rel="preload" href="assets/alpine-circuit.webp" as="image">
   <link rel="preload" href="assets/fonts/BarlowCondensed-Bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -42,18 +42,18 @@
 <main class="page">
   <section class="hero" aria-labelledby="game-title">
     <div class="hero-copy">
-      <div class="genre"><svg class="icon"><use href="#i-snow"/></svg>3D MATH ADVENTURE</div>
+      <div class="genre"><svg class="icon"><use href="#i-snow"/></svg>ALPINE MATH LEAGUE</div>
       <h1 id="game-title"><span>Snowball</span><span>Showdown</span></h1>
-      <p>Solve math puzzles, earn snowballs, and take on the woodland crew!</p>
+      <p>Earn your throws with math. Read the wind, beat the cover, and score before the alpine team tags you three times.</p>
       <div class="hero-actions"><button class="action" id="quick-play"><svg class="icon"><use href="#i-play"/></svg>Play now</button><a class="choose-link" href="#arenas">Choose arena<svg class="icon"><use href="#i-down"/></svg></a></div>
     </div>
   </section>
   <section id="arenas" aria-labelledby="arena-title">
     <div class="section-heading"><h2 id="arena-title"><svg class="icon sign"><use href="#i-sign"/></svg>Choose your arena</h2><span class="grade-range"><svg class="icon"><use href="#i-map"/></svg> Grades 4–6</span></div>
     <div class="trails">
-      <button class="trail pine" data-grade="4"><span class="postcard"><img src="assets/pinecone-pass.webp" alt=""><span class="grade-tag"><i></i>GRADE 4</span></span><span class="trail-body"><span class="trail-name">Pinecone Pass</span><span class="topics">Multiplication, division &amp; fractions</span><span class="enter"><svg class="icon"><use href="#i-arrow"/></svg></span></span></button>
-      <button class="trail lake" data-grade="5"><span class="postcard"><img src="assets/glacier-lake.webp" alt=""><span class="grade-tag"><i></i>GRADE 5</span></span><span class="trail-body"><span class="trail-name">Glacier Lake</span><span class="topics">Decimals, powers of ten &amp; fractions</span><span class="enter"><svg class="icon"><use href="#i-arrow"/></svg></span></span></button>
-      <button class="trail ridge" data-grade="6"><span class="postcard"><img src="assets/summit-ridge.webp" alt=""><span class="grade-tag"><i></i>GRADE 6</span></span><span class="trail-body"><span class="trail-name">Summit Ridge</span><span class="topics">Ratios, absolute value &amp; equations</span><span class="enter"><svg class="icon"><use href="#i-arrow"/></svg></span></span></button>
+      <button class="trail pine" data-grade="4"><span class="postcard"><img src="assets/course-4.webp" alt=""><span class="grade-tag"><i></i>GRADE 4</span><span class="course-info">7 points · Light wind</span></span><span class="trail-body"><span class="trail-name">Timberline Pass</span><span class="topics">Operations, fractions &amp; perimeter</span><span class="enter"><svg class="icon"><use href="#i-arrow"/></svg></span></span></button>
+      <button class="trail lake" data-grade="5"><span class="postcard"><img src="assets/course-5.webp" alt=""><span class="grade-tag"><i></i>GRADE 5</span><span class="course-info">9 points · Shifting wind</span></span><span class="trail-body"><span class="trail-name">Glacier Lake</span><span class="topics">Decimals, fractions &amp; volume</span><span class="enter"><svg class="icon"><use href="#i-arrow"/></svg></span></span></button>
+      <button class="trail ridge" data-grade="6"><span class="postcard"><img src="assets/course-6.webp" alt=""><span class="grade-tag"><i></i>GRADE 6</span><span class="course-info">11 points · Strong wind</span></span><span class="trail-body"><span class="trail-name">Summit Ridge</span><span class="topics">Ratios, equations &amp; percents</span><span class="enter"><svg class="icon"><use href="#i-arrow"/></svg></span></span></button>
     </div>
   </section>
 </main>
@@ -65,12 +65,16 @@
   <header class="game-head"><div class="location"><img src="assets/crest.svg" alt=""><div><small id="game-grade"></small><h2 id="game-name"></h2></div></div>
     <div class="game-head-actions"><button id="game-sound" class="circle" aria-label="Mute sound"><svg class="icon"><use href="#i-volume"/></svg></button><button id="pause" class="circle" aria-label="Pause game"><svg class="icon"><use href="#i-pause"/></svg></button></div>
   </header>
-  <div id="scorebar"><span>You <b id="you">0</b></span><span class="goal-label" id="goal"></span><span>Crew <b id="crew">0</b></span></div>
+  <div id="scorebar"><span>Score <b id="you">0</b></span><span class="goal-label" id="goal"></span><span>Tags taken <b id="crew">0</b><em>/ 3</em></span></div>
   <div id="notice" role="status"></div>
-  <div class="play-controls" id="controls" hidden><div class="ammo"><svg class="icon"><use href="#i-snow"/></svg><span id="ammo"></span></div><button class="action" id="duck"><svg class="icon"><use href="#i-duck"/></svg>Duck</button></div>
+  <div id="wind" class="wind" hidden><span aria-hidden="true" id="wind-arrow">→</span><span id="wind-text">Light wind</span></div>
+  <div class="play-controls" id="controls" hidden>
+    <div class="kit"><div class="ammo"><svg class="icon"><use href="#i-snow"/></svg><span id="ammo"></span></div><button class="hud-button" id="throw-style" aria-pressed="false" title="Switch throw (Q)"><span id="style-name">Quick throw</span><span class="switch-icon" aria-hidden="true">⇄</span></button></div>
+    <div class="movement"><button class="hud-button step" id="step-left" aria-label="Sidestep left" title="Sidestep left (A)">←</button><button class="action" id="duck"><svg class="icon"><use href="#i-duck"/></svg>Duck</button><button class="hud-button step" id="step-right" aria-label="Sidestep right" title="Sidestep right (D)">→</button></div>
+  </div>
   <section id="quiz" class="quiz panel" aria-labelledby="question">
-    <div class="quiz-heading"><span class="quiz-icon"><svg class="icon"><use href="#i-snow"/></svg></span><div><small>SNOWBALL STATION</small><h3>Pack your snowballs</h3></div></div>
-    <p class="quiz-intro">Solve this puzzle to earn 3 snowballs.</p>
+    <div class="quiz-heading"><span class="quiz-icon"><svg class="icon"><use href="#i-snow"/></svg></span><div><small id="quiz-round">SIDELINE</small><h3>Resupply</h3></div></div>
+    <p class="quiz-intro" id="brief">Solve for three throws. Play pauses here.</p>
     <div id="question" tabindex="-1"></div><div id="choices"></div><div id="hint" role="status"></div>
   </section>
 </section>

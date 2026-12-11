@@ -1,7 +1,7 @@
 export const trails = [
-  { grade: 4, name: 'Pinecone Pass', topics: 'Multiplication, division & fractions', goal: 4, color: '#39745b', sky: '#c1dfd3', pine: '#315f50', mountain: '#759c9c', accent: '#e5a83a' },
-  { grade: 5, name: 'Glacier Lake', topics: 'Decimals, powers of ten & fractions', goal: 5, color: '#326a88', sky: '#c5e2ef', pine: '#356075', mountain: '#708fac', accent: '#e58447' },
-  { grade: 6, name: 'Summit Ridge', topics: 'Ratios, absolute value & equations', goal: 6, color: '#825670', sky: '#f4cebd', pine: '#514d71', mountain: '#9c83a2', accent: '#e9b959' }
+  { grade: 4, name: 'Timberline Pass', goal: 7 },
+  { grade: 5, name: 'Glacier Lake', goal: 9 },
+  { grade: 6, name: 'Summit Ridge', goal: 11 }
 ];
 
 const randomInt = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
@@ -35,6 +35,8 @@ export function makeQuestion(grade, kind) {
     if (kind === 0) q = numeric(n + ' × ' + b + ' = ?', n*b, 'Split ' + n + ' into tens and ones. Multiply each part by ' + b + ', then add.', b);
     if (kind === 1) q = numeric(a*b + ' ÷ ' + b + ' = ?', a, 'Which number times ' + b + ' makes ' + a*b + '?');
     if (kind === 2) q = fractionSum(randomInt(1,3),randomInt(1,3),pick([6,8,10,12]),false);
+    if (kind === 3) q = numeric(a+' squads pack '+n+' snowballs each. They use '+b+'. How many remain?', a*n-b, 'Multiply the number of squads by their supply, then subtract the throws.');
+    if (kind === 4) q = numeric('A '+n+' m by '+b+' m court needs a rope around it. How many meters?',2*(n+b),'Count two long sides and two short sides.');
   } else if (grade === 5) {
     const left = randomInt(11,59), right = randomInt(12,45);
     if (kind === 0) q = numeric((left/10) + ' + ' + (right/100).toFixed(2) + ' = ?', left/10 + right/100, 'Line up the decimal points. Write ' + (left/10).toFixed(2) + ' before you add.', .1);
@@ -43,12 +45,19 @@ export function makeQuestion(grade, kind) {
       q = numeric((left/10) + ' × ' + scale + ' = ?', left * scale / 10, 'Move each digit left one place for every zero in ' + scale + '.', scale / 10);
     }
     if (kind === 2) q = fractionSum(randomInt(1,2),randomInt(1,3),pick([6,8,10]),true);
+    if (kind === 3) q = numeric('One lap is '+(left/10)+' km. How many km in '+b+' laps?',left*b/10,'Multiply tenths by the lap count, then convert back to kilometers.',.2);
+    if (kind === 4) q = numeric('An ice block is '+a+' cm long, '+b+' cm wide and 5 cm high. Volume in cm³?',a*b*5,'Multiply length by width to get the base area, then multiply by height.',5);
   } else {
     if (kind === 0) q = numeric(a + ' : ' + b + ' = ' + a*3 + ' : ?', b*3, 'The first number was multiplied by 3. Scale the second number the same way.', b);
     if (kind === 1) {
       const n = randomInt(5,49);
       q = numeric('|−' + n + '| = ?', n, 'Absolute value is distance from zero. Count the spaces from −' + n + ' to zero.');
     }
+    if (kind === 3) {
+      const percent=pick([15,25,35,45,60,75]),total=pick([20,40,60,80]);
+      q=numeric('A squad lands '+percent+'% of '+total+' throws. How many tags?',percent*total/100,'Find 5% by dividing the total by 20. Scale that portion up.');
+    }
+    if (kind === 4) q=numeric('A racer covers '+a*b+' km in '+b+' hours. At that pace, how far in 4 hours?',a*4,'Divide distance by time to get kilometers per hour, then multiply by four.');
     if (kind === 2) q = numeric(a + ' × x = ' + a*b + '. Find x.', b, 'Undo multiplication by dividing both sides by ' + a + '.');
   }
   if (!q) throw new RangeError('Unknown grade or question type');
@@ -65,14 +74,16 @@ export function makeQuestion(grade, kind) {
 export class Match {
   constructor(trail) {
     this.trail = trail;
+    this.tagLimit = 3;
     this.tags = this.taken = this.ammo = this.solved = this.shots = 0;
     this.phase = 'math';
-    this.nextKind = randomInt(0,2);
+    this.nextKind = randomInt(0,4);
+    this.hits = this.streak = this.bestStreak = this.dodges = this.counters = 0;
     this.question = this.nextQuestion();
   }
   nextQuestion() {
     const q = makeQuestion(this.trail.grade,this.nextKind);
-    this.nextKind = (this.nextKind + 1) % 3;
+    this.nextKind = (this.nextKind + 1) % 5;
     return q;
   }
   answer(choice) {
@@ -89,9 +100,15 @@ export class Match {
     this.phase = 'flight';
     return true;
   }
-  land(hit) {
+  land(hit, counter = false) {
     if (this.phase !== 'flight') return;
-    if (hit) this.tags++;
+    if (hit) {
+      this.hits++;
+      this.streak++;
+      this.bestStreak = Math.max(this.bestStreak, this.streak);
+      if (counter) this.counters++;
+      this.tags = Math.min(this.trail.goal, this.tags + (counter ? 2 : 1));
+    } else this.streak = 0;
     if (this.tags === this.trail.goal) this.phase = 'done';
     else if (this.ammo) this.phase = 'field';
     else {
@@ -102,6 +119,12 @@ export class Match {
   incoming() {
     if (!['field','flight'].includes(this.phase)) return;
     this.taken++;
-    if (this.taken === this.trail.goal) this.phase = 'done';
+    if (this.taken === this.tagLimit) this.phase = 'done';
   }
+}
+
+export function resultMedal(match) {
+  if (match.tags < match.trail.goal) return null;
+  if (match.shots && match.hits/match.shots >= .75 && match.counters > 0) return 'Gold';
+  return match.hits/match.shots >= .5 ? 'Silver' : 'Bronze';
 }
