@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
 import { World, lookFor, screenSplat } from './world.js';
-import { Fort, makeShot, ballAt, firstContact, crosswind, apex, BALL_RADIUS } from './course.js';
+import { Fort, makeShot, ballAt, firstContact, crosswind, apex, yetiTargets, BALL_RADIUS } from './course.js';
 import { Squad } from './rivals.js';
 import { Yeti } from './yeti.js';
 
@@ -291,19 +291,21 @@ export class Arena {
   }
 
   // ------------------------------------------------------------ the yeti
-  // A solved challenge: the yeti charges across the court and flattens every rival wall still standing.
+  // A solved challenge: the yeti charges across the court and flattens one, two or all three rival walls,
+  // swerving round the front of the ones he leaves alone.
   callYeti() {
     if (this.yeti?.active) return false;
     this.prepareYeti();
     const dir = Math.random() < .5 ? -1 : 1;
     const half = Math.tan(this.baseFov * Math.PI / 360) * this.camera.aspect * (this.distance + 3.5) + 2.6;
-    const line = this.forts.map(f => [f.x, f.z]).sort((a, b) => a[0] - b[0]);
+    const targets = yetiTargets(this.forts.map((f, i) => f.blocks().length > 0 && !this.squad.rivals[i].out));
+    const line = this.forts.map((f, i) => [f.x, f.z + (targets.includes(i) ? 0 : 1.7)]).sort((a, b) => a[0] - b[0]);
     const depth = x => {
       if (x <= line[0][0]) return line[0][1];
       for (let i = 1; i < line.length; i++) if (x <= line[i][0]) { const t = (x - line[i - 1][0]) / (line[i][0] - line[i - 1][0]), e = t * t * (3 - 2 * t); return line[i - 1][1] + (line[i][1] - line[i - 1][1]) * e; }
       return line[line.length - 1][1];
     };
-    this.yeti.start({ dir, from: -dir * half, to: dir * half, walls: this.forts.map(f => f.x), depth });
+    this.yeti.start({ dir, from: -dir * half, to: dir * half, walls: targets.map(index => ({ x: this.forts[index].x, index })), depth });
     this.shake = 1; this.impact(0, -1.6); this.breath = 0;
     this.squad.hold(2 * half / 4.2 + .6);
     return true;

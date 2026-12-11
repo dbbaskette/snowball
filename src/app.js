@@ -229,7 +229,7 @@ function showQuiz(reason = '') {
   if (q.challenge) arena?.prepareYeti();
   if (q.challenge && match.attempts === 0 && !reason) chirp('challenge');
   $('quiz-reason').textContent = q.challenge
-    ? (match.attempts === 0 ? 'A tougher one. Get it on the first try and the yeti flattens every rival wall and sends you their snow.' : 'The yeti dozed off, but the snowballs are still yours. It will give you another chance soon.')
+    ? (match.attempts === 0 ? 'A tougher one. Get it on the first try and the yeti smashes up to three rival walls and sends you their snow.' : 'The yeti dozed off, but the snowballs are still yours. It will give you another chance soon.')
     : reason || (match.solved ? 'Solve to pack more snow. The court is paused.' : 'Solve to pack your first snowballs. The court is paused while you work.');
   $('question').textContent = q.prompt;
   $('question').classList.toggle('word-problem', q.prompt.length > 34);

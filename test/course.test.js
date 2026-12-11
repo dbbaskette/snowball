@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Fort, makeShot, ballAt, firstContact, crosswind, flightTime, apex, windSpeed, GRAVITY } from '../src/course.js';
+import { Fort, makeShot, ballAt, firstContact, crosswind, flightTime, apex, windSpeed, yetiTargets, GRAVITY } from '../src/course.js';
 import { Squad, Rival, rivalRules } from '../src/rivals.js';
 
 const hand = { x: .3, y: 1.5, z: 8 };
@@ -155,3 +155,20 @@ test('Each round the rivals come back sharper, and later rounds can throw in vol
   assert.equal(overlap(1), 1); assert.equal(overlap(3), 2);
 });
 
+
+test('The yeti picks one, two or three walls, never the same one twice, and prefers walls still standing', () => {
+  let seed = 11; const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const sizes = new Set(), first = new Set();
+  for (let i = 0; i < 300; i++) {
+    const picks = yetiTargets([true, true, true], rng);
+    assert.ok(picks.length >= 1 && picks.length <= 3);
+    assert.equal(new Set(picks).size, picks.length);
+    assert.ok(picks.every(p => p >= 0 && p <= 2));
+    sizes.add(picks.length); if (picks.length === 1) first.add(picks[0]);
+  }
+  assert.deepEqual([...sizes].sort(), [1, 2, 3]);
+  assert.deepEqual([...first].sort(), [0, 1, 2]);
+  for (let i = 0; i < 50; i++) assert.deepEqual(yetiTargets([false, true, false], rng), [1]);
+  for (let i = 0; i < 50; i++) assert.ok(!yetiTargets([true, false, true], rng).includes(1));
+  for (let i = 0; i < 50; i++) assert.ok(yetiTargets([false, false, false], rng).length >= 1);
+});

@@ -123,6 +123,15 @@ export class Fort {
   }
 }
 
+// Which walls the yeti goes for: one, two or all three, chosen at random. `worth` says, wall by wall, whether
+// there is anything there to smash; he only picks a wall that is not worth it when none are.
+export function yetiTargets(worth, rng = Math.random) {
+  const all = worth.map((_, i) => i), standing = all.filter(i => worth[i]), pool = standing.length ? standing : all;
+  const count = Math.min(pool.length, 1 + Math.floor(rng() * 3));
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  return pool.slice(0, count).sort((a, b) => a - b);
+}
+
 // Bodies are upright ellipses on a plane: {x, y, z, rx, ry}. Walls are Forts.
 // Returns the earliest contact along the segment, or null.
 export function firstContact(previous, next, forts, bodies, radius = BALL_RADIUS) {

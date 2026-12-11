@@ -1,5 +1,5 @@
 // The yeti: a huge snow beast that charges across the court when a challenge problem is solved, smashing
-// every rival wall it passes. A pot-bellied body under a deep white pelt that hangs with gravity and streams
+// the rival walls it has picked out. A pot-bellied body under a deep white pelt that hangs with gravity and streams
 // behind it as it runs; a sculpted, leathery face with a heavy brow, deep-set ice-blue eyes that blink, a
 // broad nose and a mouth full of fangs; long arms that go up for an overhead slam.
 import * as T from '../vendor/three.module.min.js';
@@ -323,9 +323,9 @@ export class Yeti {
     this.k = { active: false };
   }
   get active() { return this.k.active; }
-  // Charge from `from` to `to` along x, following depth(x), slamming each wall in `walls` on the way.
+  // Charge from `from` to `to` along x, following depth(x), slamming each wall in `walls` ({ x, index }) on the way.
   start({ from, to, dir, walls, depth }) {
-    this.k = { active: true, x: from, to, dir, walls: walls.map((x, index) => ({ x, index, hit: false })), depth, phase: 0, t: 0, arm: .3, bow: .4, jaw: 0, look: 0, blink: 1.2, lid: 0 };
+    this.k = { active: true, x: from, to, dir, walls: walls.map(({ x, index }) => ({ x, index, hit: false })), depth, phase: 0, t: 0, arm: .3, bow: .4, jaw: 0, look: 0, blink: 1.2, lid: 0 };
     this.root.visible = true;
     this.update(0);
   }
