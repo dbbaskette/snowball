@@ -1,201 +1,427 @@
-import { trails, Match, resultMedal } from './math.js';
+import { trails, Match, resultMedal, MAX_AMMO, snowballsFor } from './match.js';
+import { windSpeed } from './course.js';
 
 const $ = id => document.getElementById(id);
-const icon = name => '<svg class="icon" aria-hidden="true"><use href="#i-'+name+'"/></svg>';
-const dialog=$('dialog');
-let match,arena,loading=false,paused=false,lastLauncher,noticeLife=0,duckLabel='',audio;
-let sound=true,wins={},medals={};
-try{sound=localStorage.getItem('frostpeak.sound')!=='off';wins=JSON.parse(localStorage.getItem('frostpeak.wins')||'{}')||{};medals=JSON.parse(localStorage.getItem('frostpeak.medals')||'{}')||{};}catch{}
-function write(key,value){try{localStorage.setItem('frostpeak.'+key,value);}catch{}}
-function chirp(type){
-  if(!sound)return;
-  try {
-    const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;
-    if(!audio)audio=new Audio();
-    if(audio.state==='suspended')audio.resume().catch(()=>{});
-    if(['throw','tag','miss','duck'].includes(type)){
-      const length=type==='throw'?.21:.13,rate=audio.sampleRate;
-      const buffer=audio.createBuffer(1,Math.ceil(rate*length),rate),samples=buffer.getChannelData(0);
-      for(let i=0;i<samples.length;i++)samples[i]=(Math.random()*2-1)*Math.pow(1-i/samples.length,2);
-      const noise=audio.createBufferSource(),filter=audio.createBiquadFilter(),level=audio.createGain();
-      filter.type='bandpass';filter.frequency.setValueAtTime(type==='throw'?2600:950,audio.currentTime);
-      filter.frequency.exponentialRampToValueAtTime(290,audio.currentTime+length);
-      level.gain.value=type==='throw'?.24:.36;noise.buffer=buffer;noise.connect(filter).connect(level).connect(audio.destination);noise.start();
-      if(type!=='tag')return;
-    }
-    const notes={pack:[440,554,660],throw:[330,160],tag:[580,800],miss:[180],wrong:[245,206],win:[440,554,660,880],warn:[290,290],duck:[210],click:[510]};
-    (notes[type]||notes.click).forEach((pitch,i)=>{
-      const t=audio.currentTime+i*.075,osc=audio.createOscillator(),gain=audio.createGain();
-      osc.type=type==='throw'?'triangle':'sine';osc.frequency.setValueAtTime(pitch,t);osc.frequency.exponentialRampToValueAtTime(pitch*.85,t+.12);
-      gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.065,t+.012);gain.gain.exponentialRampToValueAtTime(.0001,t+.14);
-      osc.connect(gain).connect(audio.destination);osc.start(t);osc.stop(t+.15);
-    });
-  }catch{}
-}
-function soundUI(){
-  const id=sound?'volume':'muted',label='Sound '+(sound?'on':'off');
-  $('sound').innerHTML=icon(id)+'<span>'+label+'</span>';$('sound').setAttribute('aria-label',label);$('sound').setAttribute('aria-pressed',String(sound));
-  $('game-sound').innerHTML=icon(id);$('game-sound').setAttribute('aria-label',sound?'Mute sound':'Enable sound');
-}
-function toggleSound(){sound=!sound;write('sound',sound?'on':'off');soundUI();if(sound)chirp('click');}
-$('sound').onclick=$('game-sound').onclick=toggleSound;soundUI();
+const icon = name => '<svg class="icon" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
+const dialog = $('dialog');
+const coarse = matchMedia('(pointer: coarse)').matches;
+let match, arena, loading = false, paused = false, lastLauncher, noticeLife = 0, audio, ambience, emptyTimer = 0, finishing = 0;
+let sound = true, medals = {}, best = {};
+try {
+  sound = localStorage.getItem('frostpeak.sound') !== 'off';
+  medals = JSON.parse(localStorage.getItem('frostpeak.medals') || '{}') || {};
+  best = JSON.parse(localStorage.getItem('frostpeak.best') || '{}') || {};
+} catch {}
+function write(key, value) { try { localStorage.setItem('frostpeak.' + key, value); } catch {} }
 
-function badges(){
-  for(const button of document.querySelectorAll('.trail')){
-    const grade=button.dataset.grade;
-    if(wins[grade]){
-      const stamp=button.querySelector('.won')||document.createElement('span');stamp.className='won';stamp.title=medals[grade]?medals[grade]+' medal':'Course cleared';stamp.setAttribute('aria-label',stamp.title);stamp.innerHTML=icon('trophy')+(medals[grade]||'');button.querySelector('.postcard').append(stamp);
+// ------------------------------------------------------------------ sound
+function ctx() {
+  const Audio = window.AudioContext || window.webkitAudioContext; if (!Audio) return null;
+  if (!audio) audio = new Audio();
+  if (audio.state === 'suspended') audio.resume().catch(() => {});
+  return audio;
+}
+function noise(a, length, { freq = 1000, to = 300, q = 1, gain = .3, type = 'bandpass', delay = 0 } = {}) {
+  const rate = a.sampleRate, buffer = a.createBuffer(1, Math.ceil(rate * length), rate), data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 2.2);
+  const src = a.createBufferSource(), filter = a.createBiquadFilter(), level = a.createGain(), t = a.currentTime + delay;
+  filter.type = type; filter.Q.value = q; filter.frequency.setValueAtTime(freq, t); filter.frequency.exponentialRampToValueAtTime(Math.max(40, to), t + length);
+  level.gain.value = gain; src.buffer = buffer; src.connect(filter).connect(level).connect(a.destination); src.start(t);
+}
+function tone(a, pitches, { type = 'sine', gain = .06, step = .075, length = .15, bend = .85 } = {}) {
+  pitches.forEach((pitch, i) => {
+    const t = a.currentTime + i * step, osc = a.createOscillator(), g = a.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(pitch, t); osc.frequency.exponentialRampToValueAtTime(pitch * bend, t + length * .8);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + length);
+    osc.connect(g).connect(a.destination); osc.start(t); osc.stop(t + length + .02);
+  });
+}
+function chirp(type, amount = 0) {
+  if (!sound) return;
+  try {
+    const a = ctx(); if (!a) return;
+    switch (type) {
+      case 'throw': noise(a, .16 + amount * .12, { freq: 2400 - amount * 900, to: 380, gain: .22 }); break;
+      case 'tag': noise(a, .12, { freq: 900, to: 220, gain: .42, q: .7 }); tone(a, [620, 830], { gain: .05 }); break;
+      case 'thud': noise(a, .14, { freq: 520, to: 130, gain: .38, q: .6 }); break;
+      case 'crunch': noise(a, .26, { freq: 1300, to: 160, gain: .45, q: .5 }); noise(a, .18, { freq: 360, to: 90, gain: .32, delay: .03 }); break;
+      case 'hit': noise(a, .22, { freq: 700, to: 120, gain: .55, q: .5 }); tone(a, [210, 150], { type: 'triangle', gain: .06 }); break;
+      case 'blocked': noise(a, .2, { freq: 600, to: 120, gain: .5, q: .5 }); break;
+      case 'dodge': noise(a, .3, { freq: 3000, to: 900, gain: .12, type: 'highpass' }); break;
+      case 'pack': tone(a, [440, 554, 660], { gain: .06 }); noise(a, .12, { freq: 1500, to: 600, gain: .18 }); break;
+      case 'ice': tone(a, [880, 1175, 1568], { type: 'triangle', gain: .045, step: .06 }); break;
+      case 'wrong': tone(a, [245, 206], { gain: .06 }); break;
+      case 'warn': tone(a, [520, 520], { type: 'square', gain: .025, step: .11, length: .08, bend: 1 }); break;
+      case 'out': tone(a, [523, 659, 784, 1046], { type: 'triangle', gain: .05, step: .07 }); break;
+      case 'win': tone(a, [440, 554, 660, 880, 1108], { type: 'triangle', gain: .06, step: .09, length: .25 }); break;
+      case 'lose': tone(a, [392, 330, 262], { type: 'triangle', gain: .06, step: .14, length: .3 }); break;
+      case 'tier': tone(a, [660, 880], { type: 'triangle', gain: .05 }); break;
+      default: tone(a, [510], { gain: .04 });
+    }
+  } catch {}
+}
+// A soft wind bed that swells with the crosswind.
+function startAmbience() {
+  if (!sound || ambience) return;
+  try {
+    const a = ctx(); if (!a) return;
+    const rate = a.sampleRate, buffer = a.createBuffer(1, rate * 4, rate), data = buffer.getChannelData(0);
+    let last = 0; for (let i = 0; i < data.length; i++) { last = last * .985 + (Math.random() * 2 - 1) * .015; data[i] = last * 6; }
+    const src = a.createBufferSource(), filter = a.createBiquadFilter(), gain = a.createGain();
+    src.buffer = buffer; src.loop = true; filter.type = 'lowpass'; filter.frequency.value = 600; gain.gain.value = 0;
+    src.connect(filter).connect(gain).connect(a.destination); src.start();
+    ambience = { src, filter, gain };
+  } catch {}
+}
+function stopAmbience() { try { ambience?.src.stop(); } catch {} ambience = null; }
+function soundUI() {
+  const id = sound ? 'volume' : 'muted', label = 'Sound ' + (sound ? 'on' : 'off');
+  $('sound').innerHTML = icon(id) + '<span>' + label + '</span>'; $('sound').setAttribute('aria-label', label); $('sound').setAttribute('aria-pressed', String(sound));
+  $('game-sound').innerHTML = icon(id); $('game-sound').setAttribute('aria-label', sound ? 'Mute sound' : 'Enable sound');
+}
+function toggleSound() {
+  sound = !sound; write('sound', sound ? 'on' : 'off'); soundUI();
+  if (sound) { chirp('click'); if (arena) startAmbience(); } else stopAmbience();
+}
+$('sound').onclick = $('game-sound').onclick = toggleSound; soundUI();
+
+// ------------------------------------------------------------------ lobby
+function badges() {
+  for (const button of document.querySelectorAll('.trail')) {
+    const grade = button.dataset.grade;
+    button.querySelector('.won')?.remove();
+    if (medals[grade] || best[grade]) {
+      const stamp = document.createElement('span'); stamp.className = 'won';
+      stamp.title = (medals[grade] ? medals[grade] + ' medal · ' : '') + 'Best ' + (best[grade] || 0).toLocaleString();
+      stamp.setAttribute('aria-label', stamp.title);
+      stamp.innerHTML = (medals[grade] ? icon('trophy') + medals[grade] + ' · ' : '') + (best[grade] || 0).toLocaleString();
+      button.querySelector('.postcard').append(stamp);
     }
   }
 }
 badges();
 
-function modal(title,body,graphic,actions,canClose=true){
-  const box=$('dialog-body');
-  box.innerHTML=(canClose?'<button class="circle close" aria-label="Close">'+icon('close')+'</button>':'')+
-    '<div class="dialog-icon">'+icon(graphic)+'</div><h2 id="dialog-title">'+title+'</h2>'+body+'<div class="dialog-actions"></div>';
-  dialog.setAttribute('aria-labelledby','dialog-title');
-  for(const [label,style,fn] of actions){
-    const b=document.createElement('button');b.className=style;b.textContent=label;b.onclick=fn;box.querySelector('.dialog-actions').append(b);
+function modal(title, body, graphic, actions, canClose = true) {
+  const box = $('dialog-body');
+  box.innerHTML = (canClose ? '<button class="circle close" aria-label="Close">' + icon('close') + '</button>' : '') +
+    '<div class="dialog-icon">' + icon(graphic) + '</div><h2 id="dialog-title">' + title + '</h2>' + body + '<div class="dialog-actions"></div>';
+  dialog.setAttribute('aria-labelledby', 'dialog-title');
+  for (const [label, style, fn] of actions) {
+    const b = document.createElement('button'); b.className = style; b.textContent = label; b.onclick = fn; box.querySelector('.dialog-actions').append(b);
   }
-  if(canClose)box.querySelector('.close').onclick=closeDialog;
-  if(!dialog.open)dialog.showModal();
-  box.querySelector('.dialog-actions button')?.focus({preventScroll:true});
+  if (canClose) box.querySelector('.close').onclick = closeDialog;
+  if (!dialog.open) dialog.showModal();
+  box.querySelector('.dialog-actions button')?.focus({ preventScroll: true });
 }
-function closeDialog(){if(match?.phase==='done'){lobby();return;}dialog.close();paused=false;if(arena)arena.paused=false;}
-dialog.addEventListener('cancel',e=>{e.preventDefault();closeDialog();});
-function guide(){
-  modal('Match guide','<ol class="instructions"><li>'+icon('snow')+'<div><b>Earn your supply</b>Each correct answer packs three throws. Reach the course score before your third tag. The match pauses while you solve.</div></li><li>'+icon('target')+'<div><b>Pick your throw</b>Click or tap a player, or press 1–3. Quick throws reach runners fast. Switch to a lob with Q or the throw button to clear a snowbank. Aim slightly into the wind.</div></li><li>'+icon('flag')+'<div><b>Read the windup</b>Tag the winding-up player before release for two points. Otherwise use Duck (Space), or sidestep with A/D, the arrow keys, or the onscreen arrows.</div></li></ol>','book',[[match?'Resume match':'Got it','action',closeDialog]]);
+function closeDialog() {
+  if (match?.phase === 'done') { lobby(); return; }
+  dialog.close(); paused = false; if (arena) { arena.paused = false; arena.prev = performance.now(); }
+  if (match?.phase === 'math') focusAnswer();
 }
-$('guide-open').onclick=guide;
-function notice(message='',seconds=2,warn=false){
-  $('notice').textContent=message;$('notice').classList.toggle('warn',warn);noticeLife=seconds;
+dialog.addEventListener('cancel', e => { e.preventDefault(); closeDialog(); });
+function guide() {
+  modal('Match guide', '<ol class="instructions">' +
+    '<li>' + icon('snow') + '<div><b>Pack snow with math</b>Solve to pack 3–5 snowballs and repair your wall. Two first-try answers in a row raise the difficulty tier, and harder tiers pack more snow. A tier-3 answer on the first try adds an ice ball.</div></li>' +
+    '<li>' + icon('target') + '<div><b>Aim, then choose your arc</b>Aim with the mouse or your finger. A quick click or tap throws a flat fastball. Hold to loft a lob over a snow wall, and watch the dotted arc. Crosswind bends every throw, and lobs bend the most. Lead a rival who is running.</div></li>' +
+    '<li>' + icon('flag') + '<div><b>Break walls, counter windups</b>Fastballs chip rival walls apart. Rivals patch them while they hide. Tag a rival during their windup to counter for bonus points and stop the throw. Knock out all three to win.</div></li>' +
+    '<li>' + icon('duck') + '<div><b>Stay in the match</b>Hold Duck (Space or S) to hide behind your wall, or switch lanes with A/D or the arrow buttons. Rivals who see you duck will pound your wall until it breaks.</div></li>' +
+    '</ol><p class="keys"><kbd>R</kbd> pack snow · <kbd>E</kbd> arm ice ball · <kbd>1</kbd>–<kbd>3</kbd> snap aim · <kbd>F</kbd> hold to throw · <kbd>Esc</kbd> pause</p>',
+    'book', [[match ? 'Resume match' : 'Got it', 'action', closeDialog]]);
 }
-function score(){
-  $('you').textContent=match.tags;$('crew').textContent=match.taken;
-  $('ammo').textContent=match.ammo+' snowball'+(match.ammo===1?'':'s');
+$('guide-open').onclick = guide;
+
+// ------------------------------------------------------------------ HUD
+function notice(message = '', seconds = 2, tone = '') {
+  $('notice').innerHTML = message; $('notice').dataset.tone = tone; noticeLife = seconds;
 }
-function quiz(){
-  notice();$('brief').textContent=match.solved?'Solve for three more throws.':'Earn 3 throws. Score '+match.trail.goal+' before your third tag.';$('quiz-round').textContent='SIDELINE  /  SUPPLY '+String(match.solved+1).padStart(2,'0');
-  $('wind').hidden=true;
-  $('controls').hidden=$('markers').hidden=true;$('quiz').hidden=false;
-  $('hint').textContent='';$('question').textContent=match.question.prompt;$('question').classList.toggle('word-problem',match.question.prompt.length>30);$('choices').replaceChildren();
-  for(const answer of match.question.options){
-    const b=document.createElement('button');b.className='answer';b.textContent=answer;
-    b.onclick=()=>{
-      if(paused||match.phase!=='math')return;
-      if(!match.answer(answer)){
-        b.disabled=true;$('hint').textContent='Try again. '+match.question.hint;chirp('wrong');return;
+function hud() {
+  if (!match) return;
+  $('score').textContent = match.score.toLocaleString();
+  const balls = $('ammo-balls');
+  const want = match.ammo + '|' + match.ice + '|' + (arena?.iceArmed ? 1 : 0);
+  if (balls.dataset.key !== want) {
+    balls.dataset.key = want;
+    balls.innerHTML = Array.from({ length: MAX_AMMO }, (_, i) => '<i class="' + (i < match.ammo ? 'on' : '') + (i === 0 && arena?.iceArmed && match.ice ? ' ice' : '') + '"></i>').join('');
+    $('ammo-count').textContent = match.ammo;
+    $('ice').hidden = !match.ice;
+    $('ice-count').textContent = match.ice;
+    $('ice').setAttribute('aria-pressed', String(!!arena?.iceArmed));
+    $('controls').classList.toggle('empty', match.ammo === 0);
+  }
+  const lives = $('lives');
+  if (lives.dataset.key !== String(match.lives)) {
+    lives.dataset.key = match.lives;
+    lives.innerHTML = '<small>Hits left</small>' + Array.from({ length: match.trail.lives }, (_, i) => '<i class="' + (i < match.lives ? 'on' : '') + '"></i>').join('');
+    $('game').style.setProperty('--frost', String(1 - match.lives / match.trail.lives));
+  }
+  const left = match.trail.rivals - match.knockouts;
+  $('rivals-left').textContent = left + ' rival' + (left === 1 ? '' : 's') + ' left';
+  const combo = match.combo >= 3 ? (match.combo >= 5 ? '×2' : '×1.5') : '';
+  $('combo').hidden = !combo; $('combo').textContent = combo ? combo + ' streak' : '';
+}
+function fieldHud(a) {
+  const kmh = windSpeed(a.wind);
+  if ($('wind-speed').textContent !== String(kmh)) $('wind-speed').textContent = kmh;
+  $('wind').style.setProperty('--wind', a.wind.toFixed(3));
+  $('wind').dataset.dir = a.wind >= 0 ? 'right' : 'left';
+  const duck = a.duck > .5;
+  if ($('duck').dataset.on !== String(duck)) { $('duck').dataset.on = String(duck); $('duck').classList.toggle('held', duck); }
+  $('step-left').disabled = a.lane === -1; $('step-right').disabled = a.lane === 1;
+}
+
+// ------------------------------------------------------------------ the sideline (math)
+const quizEl = $('quiz'), answerEl = $('answer');
+answerEl.readOnly = coarse;
+function focusAnswer() { if (!coarse) answerEl.focus({ preventScroll: true }); else $('question').focus({ preventScroll: true }); }
+function openSideline(reason = '') {
+  if (!match || match.phase === 'done') return;
+  match.openSideline();
+  arena?.setDuck(false);
+  showQuiz(reason);
+}
+function showQuiz(reason = '') {
+  const q = match.question;
+  notice();
+  $('game').classList.add('packing');
+  quizEl.hidden = false;
+  $('quiz-standard').textContent = q.standard;
+  $('quiz-topic').textContent = q.topic;
+  $('tier').innerHTML = [1, 2, 3].map(t => '<i class="' + (t <= q.tier ? 'on' : '') + '"></i>').join('') + '<span>Tier ' + q.tier + '</span>';
+  $('tier').setAttribute('aria-label', 'Difficulty tier ' + q.tier + ' of 3');
+  $('quiz-reason').textContent = reason || (match.solved ? 'Solve to pack more snow. The court is paused.' : 'Solve to pack your first snowballs. The court is paused while you work.');
+  $('question').textContent = q.prompt;
+  $('question').classList.toggle('word-problem', q.prompt.length > 34);
+  const reward = snowballsFor(q.tier) - match.attempts;
+  $('quiz-reward').innerHTML = '<b>+' + Math.max(1, reward) + '</b> snowballs' + (match.attempts === 0 && q.tier === 3 ? ' + <b class="ice-word">ice ball</b>' : '') + ' · wall repaired';
+  $('hint').textContent = ''; $('steps').hidden = true; $('steps').innerHTML = '';
+  $('next-problem').hidden = true;
+  $('leave-sideline').hidden = match.ammo < 1;
+  $('streak').textContent = match.mathStreak > 1 ? match.mathStreak + ' in a row' : '';
+  const choice = q.format === 'choice';
+  $('answer-form').hidden = choice; $('keypad').hidden = choice;
+  $('choices').hidden = !choice; $('choices').replaceChildren();
+  if (choice) {
+    for (const option of q.options) {
+      const b = document.createElement('button'); b.className = 'answer'; b.type = 'button'; b.textContent = option;
+      b.onclick = () => submit(option, b); $('choices').append(b);
+    }
+  }
+  answerEl.value = ''; $('unit').textContent = q.unit || ''; $('unit').hidden = !q.unit;
+  quizEl.classList.remove('solved', 'reveal');
+  focusAnswer();
+}
+function submit(text, button) {
+  if (!match || match.phase !== 'math' || paused || !String(text).trim()) return;
+  const q = match.question;
+  const res = match.submit(String(text));
+  if (!res.correct) {
+    chirp('wrong');
+    quizEl.classList.remove('shake'); void quizEl.offsetWidth; quizEl.classList.add('shake');
+    if (button) button.disabled = true;
+    if (res.reveal) {
+      quizEl.classList.add('reveal');
+      $('hint').textContent = 'Here is one way to solve it. The answer is ' + q.answer + (q.unit ? ' ' + q.unit : '') + '.';
+      $('steps').innerHTML = q.steps.map(s => '<li>' + s + '</li>').join(''); $('steps').hidden = false;
+      $('next-problem').hidden = false; $('answer-form').hidden = true; $('keypad').hidden = true; $('choices').hidden = true;
+      $('next-problem').focus({ preventScroll: true });
+    } else {
+      $('hint').textContent = 'Not quite. ' + q.hint;
+      answerEl.select?.();
+      const reward = snowballsFor(q.tier) - match.attempts;
+      $('quiz-reward').innerHTML = '<b>+' + Math.max(1, reward) + '</b> snowballs · wall repaired';
+    }
+    return;
+  }
+  const r = res.reward;
+  chirp('pack');
+  if (r.ice) setTimeout(() => chirp('ice'), 220);
+  if (r.tierChange > 0) setTimeout(() => chirp('tier'), 420);
+  arena.repairCover();
+  closeQuiz();
+  const parts = ['+' + r.snowballs + ' snowballs'];
+  if (r.ice) parts.push('<b class="ice-word">+1 ice ball</b>');
+  if (r.bonus) parts.push('+' + r.bonus + ' pts');
+  if (r.tierChange > 0) parts.push('Tier ' + match.tier + ' unlocked');
+  notice(parts.join(' · '), 2.4, 'good');
+  hud();
+}
+function closeQuiz() {
+  quizEl.hidden = true; $('game').classList.remove('packing');
+  arena?.resupply();
+}
+$('answer-form').onsubmit = e => { e.preventDefault(); submit(answerEl.value); };
+$('next-problem').onclick = () => { match.skip(); showQuiz('New problem. You have got this.'); };
+$('leave-sideline').onclick = () => { if (match.ammo > 0) { match.phase = 'field'; closeQuiz(); } };
+for (const key of document.querySelectorAll('#keypad button')) {
+  key.onclick = () => {
+    const k = key.dataset.key;
+    if (k === 'back') answerEl.value = answerEl.value.slice(0, -1);
+    else if (k === 'enter') submit(answerEl.value);
+    else if (answerEl.value.length < 14) answerEl.value += k;
+    chirp('click');
+    if (!coarse) answerEl.focus({ preventScroll: true });
+  };
+}
+
+// ------------------------------------------------------------------ field actions
+function isActive() { return !!match && !paused && match.phase === 'field' && !finishing; }
+function duck(on) { if (arena && (isActive() || !on)) arena.setDuck(on); }
+function step(dir) { if (isActive() && arena.step(dir)) chirp('dodge'); }
+function armIce() {
+  if (!isActive() || !match.ice) return;
+  arena.iceArmed = !arena.iceArmed; chirp(arena.iceArmed ? 'ice' : 'click'); hud();
+}
+function holdButton(el, on, off) {
+  el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); on(); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, off);
+  el.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); on(); } });
+  el.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') off(); });
+}
+holdButton($('duck'), () => duck(true), () => duck(false));
+$('step-left').onclick = () => step(-1); $('step-right').onclick = () => step(1);
+$('ice').onclick = armIce;
+$('pack').onclick = () => { if (isActive()) openSideline(match.ammo ? 'Packing extra snow. The court is paused.' : ''); };
+
+function finish(won) {
+  if (finishing) return;
+  finishing = 1;
+  setTimeout(() => {
+    paused = true; if (arena) arena.paused = true;
+    stopAmbience();
+    $('controls').hidden = quizEl.hidden = true; notice();
+    const medal = resultMedal(match), grade = match.trail.grade, rank = ['Bronze', 'Silver', 'Gold'];
+    const record = match.score > (best[grade] || 0);
+    if (record) { best[grade] = match.score; write('best', JSON.stringify(best)); }
+    if (medal && rank.indexOf(medal) > rank.indexOf(medals[grade])) { medals[grade] = medal; write('medals', JSON.stringify(medals)); }
+    badges();
+    chirp(won ? 'win' : 'lose');
+    const accuracy = Math.round(100 * match.accuracy), mathRate = Math.round(100 * match.mathRate);
+    const next = medal === 'Gold' ? 'Gold takes 60% accuracy, at least one counter, and 75% first-try math. You did all three.'
+      : 'For gold, win with 60% throwing accuracy, at least one windup counter, and 75% of problems solved first try.';
+    modal(won ? (medal + ' medal') : 'Knocked out',
+      '<p class="result-line">' + match.trail.name + ' · ' + match.knockouts + ' of ' + match.trail.rivals + ' rivals out</p>' +
+      '<div class="final-score"><small>' + (record ? 'New best score' : 'Score') + '</small><b>' + match.score.toLocaleString() + '</b>' + (won && match.lifeBonus ? '<span>includes +' + match.lifeBonus + ' for hits left</span>' : '') + '</div>' +
+      '<div class="result-stats"><span><b>' + accuracy + '%</b>Throwing</span><span><b>' + match.bestCombo + '</b>Best streak</span><span><b>' + match.counters + '</b>Counters</span><span><b>' + match.dodges + '</b>Dodges</span></div>' +
+      '<div class="result-stats"><span><b>' + match.solved + '</b>Solved</span><span><b>' + mathRate + '%</b>First try</span><span><b>' + match.tier + '</b>Tier reached</span><span><b>' + match.blocks + '</b>Blocks</span></div>' +
+      '<p>' + (won ? next : 'Duck behind your wall when a rival winds up, and switch lanes once it starts to crumble. Solving problems repairs it.') + '</p>',
+      won ? 'trophy' : 'flag', [['Rematch', 'action', () => start(grade)], ['Choose arena', 'secondary', lobby]], false);
+  }, won ? 1400 : 900);
+}
+
+// ------------------------------------------------------------------ arena events
+function events() {
+  return {
+    canAct: isActive,
+    ammo: () => match?.ammo || 0,
+    takeBall: ice => { const kind = match.throwBall(ice); hud(); return kind; },
+    thrown: charge => chirp('throw', charge),
+    empty: () => { notice('Out of snow. Press R or Pack snow to make more.', 1.8, 'warn'); },
+    landed: result => {
+      const info = match.land(result); hud();
+      if (result.out) {
+        const left = match.trail.rivals - match.knockouts;
+        notice(left ? '<b>' + ['Riley', 'Alex', 'Kai'][result.rival] + ' is out!</b> ' + left + ' to go' : '<b>Clean sweep!</b>', 2.2, 'good');
+        chirp('out');
+      } else if (result.counter) notice('<b>Counter!</b> Throw stopped', 1.4, 'good');
+      if (match.phase === 'done') finish(true);
+      return info;
+    },
+    sound: name => chirp(name),
+    warn: name => { notice('<b>' + name + '</b> is winding up. Duck, dodge, or counter!', 1.6, 'warn'); chirp('warn'); },
+    rivalThrew: () => chirp('throw', .2),
+    rebuilt: name => { if (noticeLife <= 0) notice(name + ' patched their wall', 1.2); },
+    rivalOut: () => {},
+    incoming: kind => {
+      if (kind === 'hit') {
+        match.tagged(); chirp('hit'); hud();
+        $('game').classList.remove('hurt'); void $('game').offsetWidth; $('game').classList.add('hurt');
+        if (match.phase === 'done') { notice('<b>Frozen out!</b>', 2, 'warn'); finish(false); }
+        else notice('<b>Hit!</b> ' + match.lives + (match.lives === 1 ? ' hit' : ' hits') + ' left', 1.5, 'warn');
+      } else if (kind === 'blocked' || kind === 'breach') {
+        chirp('blocked');
+        notice(kind === 'breach' ? 'Your wall is cracking. Change lanes or pack snow to repair it.' : 'Your wall took it', 1.3);
+      } else if (kind === 'dodge') { match.dodge(); chirp('dodge'); notice('Dodged +25', 1, 'good'); hud(); }
+    },
+    frame: (a, dt) => {
+      if (noticeLife > 0) { noticeLife -= dt; if (noticeLife <= 0) notice(); }
+      if (ambience) {
+        const level = isActive() ? .05 + Math.abs(a.wind) * .09 : .025;
+        ambience.gain.gain.value += (level - ambience.gain.gain.value) * Math.min(1, dt * 2);
+        ambience.filter.frequency.value = 380 + Math.abs(a.wind) * 900;
       }
-      chirp('pack');score();$('quiz').hidden=true;$('markers').hidden=$('controls').hidden=false;
-      $('wind').hidden=false;arena.resupply();duckLabel='';duckState(arena.duckTime>0,arena.cooldown);
-      if(arena.warning>0||arena.inbound)notice('Incoming! Duck or sidestep.',2,true);
-      else notice(match.solved===1?'Quick for runners. Lob over cover.':'Resupplied · 3 throws',2.4);
-      arena.badges[0].focus({preventScroll:true});
-    };
-    $('choices').append(b);
-  }
-  $('question').focus({preventScroll:true});
+      fieldHud(a);
+      // Out of snow and nothing in the air: head to the sideline.
+      if (isActive() && match.ammo === 0 && !a.shots.length) {
+        emptyTimer += dt;
+        if (emptyTimer > .7) { emptyTimer = 0; openSideline('Out of snow. Solve to pack more. The court is paused.'); }
+      } else emptyTimer = 0;
+    }
+  };
 }
-function duckState(duck,cooldown){
-  const label=duck?'Taking cover':cooldown>0?'Getting up':'Duck';
-  if(duckLabel!==label){$('duck').innerHTML=icon('duck')+label;$('duck').disabled=cooldown>0;duckLabel=label;}
-}
-function isActive(){return !!match&&!paused&&['field','flight'].includes(match.phase);}
-function aim(target,point){
-  if(!isActive()||arena.duckTime>0||!match.throwBall())return;
-  chirp('throw');arena.shoot(target,point);score();
-}
-function duck(){
-  if(!isActive()||!arena.duck())return;
-  chirp('duck');duckState(true,arena.cooldown);
-}
-$('duck').onclick=duck;
-function fieldState(a){
-  const label=a.style==='quick'?'Quick throw':'High lob';
-  if($('style-name').textContent!==label){$('style-name').textContent=label;$('throw-style').setAttribute('aria-pressed',String(a.style==='lob'));}
-  $('step-left').disabled=a.lane===-1;$('step-right').disabled=a.lane===1;
-  const wind=Math.abs(a.wind)<.17?'Light wind':Math.abs(a.wind)<.5?'Crosswind':'Strong wind';
-  if($('wind-text').textContent!==wind)$('wind-text').textContent=wind;
-  const arrow=a.wind>=0?'→':'←';if($('wind-arrow').textContent!==arrow)$('wind-arrow').textContent=arrow;
-}
-function changeStyle(){
-  if(!isActive())return;arena.switchStyle();chirp('click');
-  if(!arena.warning&&!arena.inbound)notice(arena.style==='lob'?'High lob · clears snowbanks':'Quick throw · shorter flight',1.6);
-}
-function step(dir){if(isActive()&&arena.step(dir))chirp('duck');}
-$('throw-style').onclick=changeStyle;$('step-left').onclick=()=>step(-1);$('step-right').onclick=()=>step(1);
-function finish(){
-  paused=true;arena.paused=true;
-  $('controls').hidden=$('markers').hidden=$('quiz').hidden=$('wind').hidden=true;notice();
-  const medal=resultMedal(match),rank=['Bronze','Silver','Gold'];
-  if(medal){
-    const grade=match.trail.grade;wins[grade]=true;write('wins',JSON.stringify(wins));
-    if(rank.indexOf(medal)>rank.indexOf(medals[grade]))medals[grade]=medal;
-    write('medals',JSON.stringify(medals));badges();chirp('win');
-  }
-  const accuracy=match.shots?Math.round(100*match.hits/match.shots):0;
-  const extra=medal==='Gold'?'You won with at least 75% accuracy and a windup counter.':'Win with 75% accuracy and a windup counter to earn gold.';
-  modal(medal?medal+' medal':'Match complete','<p>'+match.trail.name+' · '+match.tags+' of '+match.trail.goal+' points · '+match.taken+' of 3 tags taken</p><div class="result-stats"><span><b>'+accuracy+'%</b>Accuracy</span><span><b>'+match.bestStreak+'</b>Best streak</span><span><b>'+match.counters+'</b>Counters</span><span><b>'+match.dodges+'</b>Dodges</span></div><p>'+extra+'</p>',
-    medal?'trophy':'flag',[['Rematch','action',()=>start(match.trail.grade)],['Choose arena','secondary',lobby]],false);
-}
-function landed(result){
-  const hit=result==='tag'||result==='counter';match.land(hit,result==='counter');score();chirp(hit?'tag':'miss');
-  const text=result==='counter'?'Counter! +2 points':hit?(match.streak>1?match.streak+' tags in a row':'Tag! +1 point'):result==='cover'?'Blocked. Lob over the snowbank.':'Miss. Lead the runner a little.';
-  if(match.phase==='done'){finish();return;}
-  if(match.phase==='math'){quiz();$('quiz-round').textContent=text;return;}
-  if(!arena.inbound&&arena.warning<=0)notice(text,1.65);
-}
-function incoming(covered){
-  if(covered){match.dodges++;notice('Clean dodge!',1.4);chirp('tag');}
-  else{match.incoming();score();notice('Tagged · '+match.taken+' of 3',1.55);chirp('miss');if(match.phase==='done')finish();}
-}
-function tick(dt){if(noticeLife>0){noticeLife-=dt;if(noticeLife<=0)notice();}}
-async function start(grade){
-  if(loading)return;
-  loading=true;
-  const launcher=document.activeElement;if(launcher?.closest('#lobby'))lastLauncher=launcher;
+
+async function start(grade) {
+  if (loading) return;
+  loading = true;
+  const launcher = document.activeElement; if (launcher?.closest('#lobby')) lastLauncher = launcher;
   try {
-    const trigger=document.activeElement;trigger?.setAttribute('aria-busy','true');
-    const [{Arena},{loadArt}]=await Promise.all([import('./arena.js'),import('./mountain.js')]);
-    const art=await loadArt(grade);
-    trigger?.removeAttribute('aria-busy');
-    if(dialog.open)dialog.close();
-    paused=false;arena?.dispose();arena=null;
-    match=new Match(trails.find(t=>t.grade===grade));
-    $('lobby').hidden=true;$('game').hidden=false;document.body.classList.add('in-game');
-    $('game-grade').textContent='GRADE '+grade;$('game-name').textContent=match.trail.name;
-    $('goal').textContent='of '+match.trail.goal;score();
-    arena=new Arena($('scene'),$('markers'),match.trail,{
-      active:isActive,hasAmmo:()=>match.ammo>0,canShoot:()=>isActive()&&match.phase==='field',aim,landed,incoming,duckState,tick,fieldState,
-      warn:name=>{notice(name+' winding up · counter or dodge!',2,true);chirp('warn');}
-    },art);
-    chirp('click');quiz();
-  } catch(error){
-    console.error(error);lobby();
-    modal('The trail could not open','<p>Reload the page and try opening the arena again.</p>','map',[['Back to arenas','action',closeDialog]]);
-  } finally {loading=false;document.querySelector('[aria-busy="true"]')?.removeAttribute('aria-busy');}
+    launcher?.setAttribute('aria-busy', 'true');
+    const [{ Arena }, { loadArt }] = await Promise.all([import('./arena.js'), import('./world.js')]);
+    const art = await loadArt(grade);
+    if (dialog.open) dialog.close();
+    paused = false; finishing = 0; arena?.dispose(); arena = null;
+    match = new Match(trails.find(t => t.grade === grade));
+    $('lobby').hidden = true; $('game').hidden = false; document.body.classList.add('in-game');
+    $('controls').hidden = false;
+    $('game-grade').textContent = 'GRADE ' + grade; $('game-name').textContent = match.trail.name;
+    $('game').classList.remove('hurt');
+    arena = new Arena($('scene'), $('overlay'), match.trail, events(), art);
+    hud(); chirp('click'); startAmbience();
+    if (new URLSearchParams(location.search).has('debug')) window.__snowball = { arena, match };
+    showQuiz();
+  } catch (error) {
+    console.error(error); lobby();
+    const webgl = /webgl|context/i.test(String(error?.message));
+    modal('The arena could not open', '<p>' + (webgl ? 'This game needs WebGL graphics. Turn on hardware acceleration in your browser settings, or try another browser.' : 'Reload the page and try opening the arena again.') + '</p>', 'map', [['Back to arenas', 'action', closeDialog]]);
+  } finally { loading = false; document.querySelector('[aria-busy="true"]')?.removeAttribute('aria-busy'); }
 }
-function lobby(){
-  if(dialog.open)dialog.close();arena?.dispose();arena=null;match=null;paused=false;
-  $('game').hidden=true;$('lobby').hidden=false;document.body.classList.remove('in-game');
-  (lastLauncher||$('quick-play')).focus({preventScroll:true});
+function lobby() {
+  if (dialog.open) dialog.close();
+  arena?.dispose(); arena = null; match = null; paused = false; finishing = 0; stopAmbience();
+  $('game').hidden = true; $('lobby').hidden = false; document.body.classList.remove('in-game');
+  (lastLauncher || $('quick-play')).focus({ preventScroll: true });
 }
-function pause(){
-  if(!match||match.phase==='done'||paused)return;
-  paused=true;arena.paused=true;
-  modal('Time out','<p>Your match at '+match.trail.name+' is paused.</p>','pause',[['Resume game','action',closeDialog],['Match guide','secondary',guide],['Leave arena','secondary',lobby]]);
+function pause() {
+  if (!match || match.phase === 'done' || paused || finishing) return;
+  paused = true; arena.paused = true; arena.setDuck(false);
+  modal('Time out', '<p>Your match at ' + match.trail.name + ' is paused.</p>', 'pause', [['Resume', 'action', closeDialog], ['Match guide', 'secondary', guide], ['Leave arena', 'secondary', lobby]]);
 }
-$('pause').onclick=pause;
-$('quick-play').onclick=()=>start(4);
-for(const b of document.querySelectorAll('.trail'))b.onclick=()=>start(Number(b.dataset.grade));
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&match&&!dialog.open)pause();});
-document.addEventListener('keydown',e=>{
-  if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||!match||dialog.open)return;
-  if(e.key==='Escape'){e.preventDefault();pause();return;}
-  if(!isActive())return;
-  if(['1','2','3'].includes(e.key)){e.preventDefault();aim(Number(e.key)-1);}
-  else if(e.code==='KeyQ'){e.preventDefault();changeStyle();}
-  else if(['ArrowLeft','KeyA','ArrowRight','KeyD'].includes(e.code)){e.preventDefault();step(['ArrowLeft','KeyA'].includes(e.code)?-1:1);}
-  else if(e.code==='Space'){e.preventDefault();duck();}
+$('pause').onclick = pause;
+$('quick-play').onclick = () => start(4);
+for (const b of document.querySelectorAll('.trail')) b.onclick = () => start(Number(b.dataset.grade));
+document.addEventListener('visibilitychange', () => { if (document.hidden && match && !dialog.open) pause(); });
+
+const held = new Set();
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || !match || dialog.open) return;
+  if (e.key === 'Escape') { e.preventDefault(); pause(); return; }
+  if (match.phase === 'math') {
+    if (e.target === answerEl) return;
+    if (/^[0-9./ -]$/.test(e.key) && $('keypad').hidden === false) { answerEl.value += e.key === '-' ? '−' : e.key; e.preventDefault(); }
+    return;
+  }
+  if (!isActive() || e.repeat) return;
+  const code = e.code;
+  if (['Digit1', 'Digit2', 'Digit3'].includes(code)) { e.preventDefault(); arena.snapTo(Number(code.slice(-1)) - 1); }
+  else if (['ArrowLeft', 'KeyA'].includes(code)) { e.preventDefault(); step(-1); }
+  else if (['ArrowRight', 'KeyD'].includes(code)) { e.preventDefault(); step(1); }
+  else if (['Space', 'KeyS', 'ArrowDown'].includes(code)) { e.preventDefault(); held.add(code); duck(true); }
+  else if (code === 'KeyF' || code === 'Enter') { e.preventDefault(); arena.keyAim(true); }
+  else if (code === 'KeyE') { e.preventDefault(); armIce(); }
+  else if (code === 'KeyR') { e.preventDefault(); $('pack').click(); }
+  else if (['KeyI', 'KeyJ', 'KeyK', 'KeyL'].includes(code)) { e.preventDefault(); arena.nudge(code === 'KeyJ' ? -40 : code === 'KeyL' ? 40 : 0, code === 'KeyI' ? -30 : code === 'KeyK' ? 30 : 0); }
+});
+document.addEventListener('keyup', e => {
+  if (!arena) return;
+  if (held.has(e.code)) { held.delete(e.code); if (!held.size) duck(false); }
+  if (e.code === 'KeyF' || e.code === 'Enter') arena.keyAim(false);
 });

@@ -4,46 +4,49 @@
 
 **[Play the Alpine Math League](https://dbbaskette.github.io/snowball/)**
 
-A first-person HTML and Three.js snowball tournament for grades 4–6. Solve a math problem on the sideline to earn three throws. Pick a runner, read the crosswind, and reach the course score before the alpine team tags you three times.
+A first-person HTML and Three.js snowball match for grades 4–6. Solve a math problem to pack snowballs, then aim through a crosswind at three rivals hiding behind snow-block walls. Knock all three out before they land four hits on you.
 
-## Project goals
+## How a match works
 
-- **Give older elementary players decisions to master.** Quick throws catch exposed runners. High lobs can clear a berm but travel more slowly and drift farther in the wind. Tag an opponent during their windup to interrupt the throw and score two points.
-- **Make each course a different match.** Three courses change the mountain, opponent spacing, cover, pace, wind strength, score goal, and math. Players can enter any course immediately.
-- **Keep math central and unhurried.** A correct answer earns three snowballs. Missed answers offer a hint and another try. The game clock and all incoming throws freeze while the player thinks.
-- **Give the sport a convincing mountain setting.** Photographic panoramas, textured snow, soft shadows, moving pennants, powder bursts, and athletes changing stance bring each court to life.
-- **Make the whole game playable on phones.** Tap to aim, switch throws, or move between lanes. The same match rules work with mouse and keyboard, in portrait and landscape, and in the Canvas fallback.
-- **Reward a rematch.** The scorecard tracks accuracy, longest tag streak, counters, and dodges. Win a course to earn a medal. Gold requires at least 75% accuracy and a windup counter. Each course keeps the best medal earned on the device.
+- **Aim freely.** A reticle follows the pointer. Tap or click for a fast, flat throw. Hold to charge a lob; a dotted arc shows the path in still air, and the wind gauge tells you how far to lead.
+- **Break or clear the walls.** Each rival's wall is built from snow blocks that take two hits each and settle as the ones below are knocked out. Smash a gap with fast throws or drop a lob over the top. Rivals patch their walls while they hide.
+- **Read the rivals.** They peek, step out into the gaps, wind up, and throw one at a time. A hit during the windup is a counter: it stops the throw and scores extra. Moving targets and over-the-top hits also score bonuses, and consecutive hits build a combo.
+- **Defend yourself.** Hold Duck to drop behind your own wall, or change between three lanes, each with its own wall. A rival who sees you duck aims at the wall, and it crumbles block by block.
+- **Math is the supply line.** A correct answer packs 3, 4, or 5 snowballs depending on the difficulty tier, and patches your wall. Each miss costs one snowball of the reward; the first miss gives a hint and the second shows the worked steps. Every problem is sized to solve in your head in a few seconds, so the level comes from the idea and not from long arithmetic. Problems get harder as you answer first try and ease off after misses. A tier 3 problem solved first try, or every third first-try answer in a row, earns an ice ball that does double damage. The court is paused while you work, and you can pack more snow at any time.
+- **Play for a medal.** Winning earns bronze. Silver needs 40% throwing accuracy and half the problems solved first try. Gold needs 60% accuracy, a windup counter, and 75% first try. Each arena keeps your best medal and score on the device.
 
-## Courses
+## Arenas
 
-| Grade | Course | Score goal | Math |
-| --- | --- | --- | --- |
-| 4 | Timberline Pass | 7 | Multiplication, division, like-denominator fractions, multi-step operations, perimeter |
-| 5 | Glacier Lake | 9 | Decimal addition and multiplication, powers of ten, unlike-denominator fractions, volume |
-| 6 | Summit Ridge | 11 | Equivalent ratios, absolute value, one-step equations, percents, unit rates |
+| Grade | Arena | Rivals | Wind | Math |
+| --- | --- | --- | --- | --- |
+| 4 | Timberline Pass | 3 rivals, 2 hits each, slow windups | Light | Multi-digit multiplication, division with remainders, fraction operations and comparison, decimal fractions, measurement conversion, area and perimeter, angles, multi-step problems |
+| 5 | Glacier Lake | 3 rivals, 3 hits each | Shifting | Decimal operations, powers of ten, order of operations, unlike-denominator fractions, fraction multiplication and division, division by two-digit numbers, volume |
+| 6 | Summit Ridge | 3 rivals, 3 hits each, fast windups | Strong | Ratios, unit rates and percents, fraction and decimal division, exponents, GCF and LCM, expressions and one-step equations, rational numbers, area, mean and median |
+
+Every problem is tagged with its Common Core standard, which is shown above the problem. [docs/math-levels.md](docs/math-levels.md) lists each problem type by grade and tier.
 
 ## Controls
 
 | Action | Touch or mouse | Keyboard |
 | --- | --- | --- |
-| Throw | Tap or click a player, their marker, or a point ahead of their run | 1, 2, or 3 aims at the matching player |
-| Switch between quick throw and lob | Throw selector | Q |
-| Sidestep between three lanes | Left and right arrows beside Duck | A / D or left / right arrow |
-| Take cover | Duck | Space |
-| Pause or resume | Pause, then Resume | Escape |
-
-The opposing player commits to your position when their windup starts. Interrupt them for a counter, duck, or move to a different lane before the snowball arrives. A throw that strikes a bank spends one snowball. Reloading pauses the current play, including any incoming throw.
+| Aim | Move the pointer or drag | I J K L nudges the reticle; 1, 2, 3 snaps to a rival |
+| Fast throw | Tap or click | F or Enter |
+| Lob | Hold, then release | Hold F or Enter |
+| Duck | Hold Duck | Hold Space, S, or down arrow |
+| Change lane | Arrows beside Duck | A / D or left / right arrow |
+| Arm an ice ball | Ice ball | E |
+| Pack more snow | Pack snow | R |
+| Pause | Pause | Escape |
 
 ## Run locally
 
-With Node.js 18 or newer, run `npm start` and open the local URL it prints. No install or build step is needed. Any static HTTP server can serve the project. The graphics, fonts, and Three.js runtime are hosted with the game.
+With Node.js 18 or newer, run `npm start` and open the local URL it prints. No install or build step is needed. Any static HTTP server can serve the project. The graphics, fonts, and Three.js runtime are hosted with the game. The game needs WebGL.
 
-Run `npm test` for math generation, flight, collision, scoring, medals, defensive timing, and match-end checks.
+Run `npm test` for the question bank, flight and wall physics, rival behavior, scoring, and medals.
 
 ## Artwork and libraries
 
-The built-in image generation tool produced the [title artwork](assets/alpine-circuit.webp), the [forest](assets/course-4.webp), [glacier](assets/course-5.webp), and [summit](assets/course-6.webp) panoramas, the [ready and windup poses](assets/players.webp), [stride and release poses](assets/player-motion.webp), the [packed-snow surface](assets/packed-snow.webp), and the [first-person glove](assets/glove.webp). The athletes use textured, camera-facing surfaces in a three-dimensional court. Cover, projectiles, movement, and collisions run in world space.
+The built-in image generation tool produced the [title artwork](assets/alpine-circuit.webp), the [forest](assets/course-4.webp), [glacier](assets/course-5.webp), and [summit](assets/course-6.webp) panoramas, the [ready and windup poses](assets/players.webp), [stride and release poses](assets/player-motion.webp), the [packed-snow surface](assets/packed-snow.webp), and the [first-person glove](assets/glove.webp). The athletes are textured, camera-facing surfaces in a three-dimensional court. The snow walls, drifts, snowfall, sparkle, and impact effects are generated in code, and throws, walls, and collisions run in world space.
 
 Three.js r170 ships under its [MIT license](vendor/three-LICENSE.txt). Barlow Condensed and Bricolage Grotesque ship with [their SIL Open Font Licenses](assets/fonts/).
 

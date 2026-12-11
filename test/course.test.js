@@ -1,50 +1,129 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ballPosition,firstContact,crosswind,opponentPose,duckHold,windupTime,returnFlight} from '../src/course.js';
-import {Match,resultMedal,trails} from '../src/math.js';
+import { Fort, makeShot, ballAt, firstContact, crosswind, flightTime, apex, windSpeed, GRAVITY } from '../src/course.js';
+import { Squad, Rival, rivalRules } from '../src/rivals.js';
 
-const shooter={x:0,y:1.92,z:8},covered={x:0,y:.52,z:-.09};
-const fort={x:0,z:1.05,width:2,height:1.09};
-const player={index:0,x:0,y:.47,z:0,radius:.56,halfHeight:.65};
-function contact(style,wind=0) {
-  const shot={start:shooter,end:covered,style,wind};let previous=shooter;
-  for(let frame=1;frame<=24;frame++){
-    const next=ballPosition(shot,frame/24,{});
-    const hit=firstContact(previous,next,[player],[fort]);if(hit)return hit;
-    previous=next;
+const hand = { x: .3, y: 1.5, z: 8 };
+// Step a shot through the world the way the arena does and report the first contact.
+function fly(shot, forts, bodies, steps = 240) {
+  let previous = { ...shot.start };
+  for (let i = 1; i <= steps; i++) {
+    const next = ballAt(shot, (shot.time + 1) * i / steps, {});
+    const hit = firstContact(previous, next, forts, bodies);
+    if (hit) return hit;
+    previous = next;
   }
+  return null;
 }
-test('A quick throw splashes on cover and a lob reaches the player behind it',()=>{
-  assert.equal(contact('quick').kind,'cover');assert.equal(contact('lob').kind,'tag');
-});
-test('Wind affects flight and lobs drift more',()=>{
-  const shot={start:shooter,end:covered,wind:.7};
-  const end=style=>ballPosition({...shot,style},1,{}).x;
-  assert.ok(end('lob')>end('quick'));assert.ok(end('quick')>0);
-  assert.ok(Math.abs(crosswind(7,6))>Math.abs(crosswind(7,4)));
-});
-test('A player who leaves the line of flight evades the throw',()=>{
-  assert.equal(firstContact(shooter,covered,[{...player,x:1.4}],[]),null);
-});
-test('Opponents rotate through cover and exposure with overlapping opportunities',()=>{
-  for(let grade=4;grade<=6;grade++){
-    const hidden=[false,false,false],open=[false,false,false];
-    for(let t=0;t<18;t+=.08){
-      const p=[0,1,2].map(i=>opponentPose(i,t,grade));
-      p.forEach((a,i)=>{hidden[i]||=a.cover>.7;open[i]||=a.cover<.3;});
-    }
-    assert.ok(hidden.every(Boolean)&&open.every(Boolean));
+const wall = () => new Fort({ x: 0, z: -1, columns: 4, rows: 3, blockW: .5, blockH: .36 });
+const crouched = { x: 0, y: .25, z: -1.8, rx: .38, ry: .55 };
+const standing = { x: 0, y: 1.2, z: -1.8, rx: .38, ry: .84 };
+
+test('A shot with no wind lands exactly on its target at any charge', () => {
+  for (const charge of [0, .3, .7, 1]) {
+    const target = { x: 1.2, y: .9, z: -2 }, shot = makeShot(hand, target, charge, 0);
+    const end = ballAt(shot, shot.time, {});
+    for (const k of ['x', 'y', 'z']) assert.ok(Math.abs(end[k] - target[k]) < 1e-9);
   }
+  assert.ok(flightTime(1) > flightTime(0) * 2);
 });
-test('A two-point counter can finish the course at match point and earns credit once',()=>{
-  const m=new Match(trails[0]);m.tags=m.trail.goal-1;m.answer(m.question.answer);m.throwBall();m.land(true,true);m.land(true,true);
-  assert.equal(m.tags,m.trail.goal);assert.equal(m.counters,1);assert.equal(m.hits,1);assert.equal(m.phase,'done');assert.equal(resultMedal(m),'Gold');
+test('A fastball at a crouched rival hits the wall, and a full lob drops over it', () => {
+  const target = { x: 0, y: .5, z: -1.8 };
+  const fast = fly(makeShot(hand, target, 0, 0), [wall()], [crouched]);
+  assert.equal(fast.kind, 'wall');
+  const lob = fly(makeShot(hand, target, 1, 0), [wall()], [crouched]);
+  assert.equal(lob.kind, 'body');
+  assert.ok(apex(makeShot(hand, target, 1, 0)) > apex(makeShot(hand, target, 0, 0)) + 1);
 });
-test('Medals require a win and gold requires both accuracy and a counter',()=>{
-  const m=new Match(trails[1]);assert.equal(resultMedal(m),null);m.tags=m.trail.goal;m.hits=3;m.shots=4;
-  assert.equal(resultMedal(m),'Silver');m.counters=1;assert.equal(resultMedal(m),'Gold');m.shots=8;assert.equal(resultMedal(m),'Bronze');
+test('A fastball tags a rival who stands up above the wall', () => {
+  const hit = fly(makeShot(hand, { x: 0, y: 1.6, z: -1.8 }, 0, 0), [wall()], [standing]);
+  assert.equal(hit.kind, 'body');
+});
+test('Wind bends lobs far more than fastballs and is stronger on higher courses', () => {
+  const target = { x: 0, y: 1.4, z: -1.8 };
+  const drift = charge => { const s = makeShot(hand, target, charge, .6); return ballAt(s, s.time, {}).x; };
+  assert.ok(drift(0) > 0 && drift(1) > drift(0) * 4);
+  assert.ok(drift(1) > standing.rx, 'a strong-wind lob misses unless the player aims off');
+  const peak = g => Math.max(...Array.from({ length: 400 }, (_, i) => Math.abs(crosswind(i * .1, g))));
+  assert.ok(peak(4) < peak(5) && peak(5) < peak(6));
+  assert.ok(windSpeed(peak(6)) <= 35);
+});
+test('A throw that misses everything lands on the snow', () => {
+  const hit = fly(makeShot(hand, { x: 5, y: 1, z: -3 }, 0, 0), [wall()], [standing]);
+  assert.equal(hit.kind, 'ground');
+  assert.ok(GRAVITY > 0);
+});
+test('Blocks crack, then break, and the blocks above settle', () => {
+  const fort = wall();
+  assert.equal(fort.integrity(), 1);
+  let r = fort.damage(-.8, .1, 1);
+  assert.equal(r.cracked.length, 1); assert.equal(r.broken.length, 0); assert.equal(fort.height(0), 3 * .36);
+  r = fort.damage(-.8, .1, 1);
+  assert.equal(r.broken.length, 1); assert.ok(Math.abs(fort.height(0) - 2 * .36) < 1e-9);
+  assert.equal(fort.stacks[0].every(b => b.hp === 2), true, 'the blocks that dropped are undamaged');
+  r = fort.damage(-.8, 2, 2);
+  assert.equal(r.broken.length, 1, 'an ice ball smashes a whole block');
+  assert.equal(fort.damage(9, 1, 1).broken.length, 0, 'a hit beside the wall does nothing');
+});
+test('A broken column opens a lane for fastballs', () => {
+  const fort = wall(), target = { x: .25, y: .4, z: -1.8 }, body = { ...crouched, x: .25 };
+  assert.equal(fly(makeShot(hand, target, 0, 0), [fort], [body]).kind, 'wall');
+  for (let i = 0; i < 6; i++) fort.damage(.25, .2, 1);
+  assert.equal(fort.height(fort.column(.25)), 0);
+  assert.equal(fly(makeShot(hand, target, 0, 0), [fort], [body]).kind, 'body');
+});
+test('Rebuilding heals cracks first, then restacks, and repair restores everything', () => {
+  const fort = wall();
+  fort.damage(-.8, .1, 1); for (let i = 0; i < 4; i++) fort.damage(.8, .1, 1);
+  assert.ok(fort.restoreOne().healed !== undefined);
+  assert.ok(fort.restoreOne().added !== undefined);
+  assert.ok(fort.repair() > 0);
+  assert.equal(fort.integrity(), 1); assert.equal(fort.restoreOne(), null);
 });
 
-test('Ducking on the first windup cue covers the full incoming flight at every grade',()=>{
-  for(const {grade} of trails)assert.ok(duckHold(grade)>windupTime(grade)+returnFlight+.075);
+function seeded(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
+test('Every rival throw is announced by a full windup, one rival at a time', () => {
+  for (let grade = 4; grade <= 6; grade++) {
+    const squad = new Squad(grade, 3, seeded(grade * 91)), rules = rivalRules(grade);
+    const windupAt = new Map(); let throws = 0, t = 0;
+    for (let i = 0; i < 60 * 90; i++) {
+      t += 1 / 60;
+      for (const e of squad.update(1 / 60, { sideX: () => 1.5 })) {
+        if (e.type === 'windup') windupAt.set(e.rival.index, t);
+        if (e.type === 'throw') {
+          throws++;
+          assert.ok(t - windupAt.get(e.rival.index) >= rules.windup - .02, 'warning lasts the whole windup');
+        }
+      }
+      assert.ok(squad.rivals.filter(r => r.winding).length <= 1);
+    }
+    assert.ok(throws >= 12 && throws <= 50, 'grade ' + grade + ' threw ' + throws + ' times in 90 s');
+  }
+});
+test('Higher courses give less warning and throw more often', () => {
+  const [a, b, c] = [4, 5, 6].map(rivalRules);
+  assert.ok(a.windup > b.windup && b.windup > c.windup);
+  assert.ok(a.gap[0] > b.gap[0] && b.gap[0] > c.gap[0]);
+  assert.ok(a.aimError > c.aimError);
+});
+test('Tagging a rival mid-windup is a counter that cancels the throw', () => {
+  const squad = new Squad(5, 3, seeded(5)), r = squad.rivals[0];
+  r.set('windup', 1);
+  const res = r.hit(1);
+  assert.equal(res.counter, true); assert.equal(res.out, false); assert.equal(r.hp, 2);
+  const events = []; for (let i = 0; i < 120; i++) r.update(1 / 60, events);
+  assert.equal(events.filter(e => e.type === 'throw').length, 0);
+});
+test('Rivals drop out at zero hit points and the rest keep playing', () => {
+  const squad = new Squad(4, 3, seeded(3));
+  assert.equal(squad.rivals[0].hit(2).out, true);
+  assert.equal(squad.rivals[0].hit(1).out, false, 'an out rival ignores more hits');
+  assert.equal(squad.knockedOut, 1); assert.equal(squad.standing.length, 2);
+  const events = []; for (let i = 0; i < 600; i++) events.push(...squad.update(1 / 60));
+  assert.ok(events.length > 0 && events.every(e => e.rival.index !== 0));
+});
+test('A hidden rival patches its wall after a while', () => {
+  const r = new Rival(0, rivalRules(6), () => .99), events = [];
+  for (let i = 0; i < 60 * 8; i++) r.update(1 / 60, events);
+  assert.ok(events.some(e => e.type === 'rebuild'));
 });
