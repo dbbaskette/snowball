@@ -60,6 +60,10 @@ function chirp(type, amount = 0) {
       case 'win': tone(a, [440, 554, 660, 880, 1108], { type: 'triangle', gain: .06, step: .09, length: .25 }); break;
       case 'lose': tone(a, [392, 330, 262], { type: 'triangle', gain: .06, step: .14, length: .3 }); break;
       case 'tier': tone(a, [660, 880], { type: 'triangle', gain: .05 }); break;
+      case 'challenge': tone(a, [392, 523, 659, 784], { type: 'triangle', gain: .05, step: .08, length: .22 }); break;
+      case 'roar': tone(a, [92, 74, 61], { type: 'sawtooth', gain: .11, step: .22, length: .7, bend: .6 }); tone(a, [139, 110], { type: 'square', gain: .035, step: .3, length: .8, bend: .55 }); noise(a, 1.1, { freq: 420, to: 90, gain: .5, q: .4 }); break;
+      case 'stomp': noise(a, .2, { freq: 190, to: 50, gain: .6, q: .5 }); break;
+      case 'smash': noise(a, .5, { freq: 1500, to: 110, gain: .7, q: .4 }); noise(a, .35, { freq: 260, to: 60, gain: .6, delay: .04 }); tone(a, [110, 70], { type: 'triangle', gain: .09, length: .3 }); break;
       default: tone(a, [510], { gain: .04 });
     }
   } catch {}
@@ -192,11 +196,16 @@ function showQuiz(reason = '') {
   $('quiz-topic').textContent = q.topic;
   $('tier').innerHTML = [1, 2, 3].map(t => '<i class="' + (t <= q.tier ? 'on' : '') + '"></i>').join('') + '<span>Tier ' + q.tier + '</span>';
   $('tier').setAttribute('aria-label', 'Difficulty tier ' + q.tier + ' of 3');
-  $('quiz-reason').textContent = reason || (match.solved ? 'Solve to pack more snow. The court is paused.' : 'Solve to pack your first snowballs. The court is paused while you work.');
+  quizEl.classList.toggle('challenge', !!q.challenge);
+  $('challenge-flag').hidden = !q.challenge;
+  if (q.challenge && match.attempts === 0 && !reason) chirp('challenge');
+  $('quiz-reason').textContent = q.challenge
+    ? (match.attempts === 0 ? 'A tougher one. Get it on the first try and the yeti flattens every rival wall and sends you their snow.' : 'The yeti went back to sleep, but the snowballs are still yours.')
+    : reason || (match.solved ? 'Solve to pack more snow. The court is paused.' : 'Solve to pack your first snowballs. The court is paused while you work.');
   $('question').textContent = q.prompt;
   $('question').classList.toggle('word-problem', q.prompt.length > 34);
   const reward = snowballsFor(q.tier) - match.attempts;
-  $('quiz-reward').innerHTML = '<b>+' + Math.max(1, reward) + '</b> snowballs' + (match.attempts === 0 && q.tier === 3 ? ' + <b class="ice-word">ice ball</b>' : '') + ' · wall repaired';
+  $('quiz-reward').innerHTML = '<b>+' + Math.max(1, reward) + '</b> snowballs' + (match.attempts === 0 && q.tier === 3 ? ' + <b class="ice-word">ice ball</b>' : '') + (q.challenge && match.attempts === 0 ? ' + <b class="yeti-word">the yeti</b>' : ' · wall repaired');
   $('hint').textContent = ''; $('steps').hidden = true; $('steps').innerHTML = '';
   $('next-problem').hidden = true;
   $('leave-sideline').hidden = match.ammo < 1;
@@ -230,6 +239,7 @@ function submit(text, button) {
       $('next-problem').focus({ preventScroll: true });
     } else {
       $('hint').textContent = 'Not quite. ' + q.hint;
+      if (q.challenge) $('quiz-reason').textContent = 'The yeti went back to sleep, but the snowballs are still yours.';
       answerEl.select?.();
       const reward = snowballsFor(q.tier) - match.attempts;
       $('quiz-reward').innerHTML = '<b>+' + Math.max(1, reward) + '</b> snowballs · wall repaired';
@@ -246,7 +256,11 @@ function submit(text, button) {
   if (r.ice) parts.push('<b class="ice-word">+1 ice ball</b>');
   if (r.bonus) parts.push('+' + r.bonus + ' pts');
   if (r.tierChange > 0) parts.push('Tier ' + match.tier + ' unlocked');
-  notice(parts.join(' · '), 2.4, 'good');
+  if (r.yeti && arena.callYeti()) {
+    const bonus = match.yetiBonus();
+    notice('<b>YETI!</b> Challenge solved · +' + bonus + ' pts', 3.2, 'good');
+    chirp('roar');
+  } else notice(parts.join(' · '), 2.4, 'good');
   hud();
 }
 function closeQuiz() {
@@ -331,6 +345,8 @@ function events() {
       return info;
     },
     sound: name => chirp(name),
+    yetiSmash: name => { chirp('smash'); notice('<b>YETI!</b> ' + name + '\u2019s wall is gone', 1.6, 'good'); },
+    yetiSnow: () => { match.yetiSnow(1); chirp('click'); hud(); },
     warn: name => { notice('<b>' + name + '</b> is winding up. Duck, dodge, or counter!', 1.6, 'warn'); chirp('warn'); },
     rivalThrew: () => chirp('throw', .2),
     rebuilt: name => { if (noticeLife <= 0) notice(name + ' patched their wall', 1.2); },

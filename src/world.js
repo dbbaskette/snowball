@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
+import { Puppet, makeKit } from './puppet.js';
 
 // ---------------------------------------------------------------- art loading
 const images = new Map();
@@ -10,10 +11,10 @@ function loadImage(file) {
   return images.get(file);
 }
 export async function loadArt(grade) {
-  const [panorama, players, motion, powder, glove] = await Promise.all([
-    loadImage('course-' + grade + '.webp'), loadImage('players.webp'), loadImage('player-motion.webp'), loadImage('packed-snow.webp'), loadImage('glove.webp')
+  const [panorama, players, powder, glove] = await Promise.all([
+    loadImage('course-' + grade + '.webp'), loadImage('players.webp'), loadImage('packed-snow.webp'), loadImage('glove.webp')
   ]);
-  return { panorama, players, motion, powder, glove };
+  return { panorama, players, powder, glove };
 }
 
 // ---------------------------------------------------------------- noise
@@ -290,7 +291,7 @@ export class World {
     const normalMap = repeat => { const t = this.own(powderNormal.clone()); t.repeat.set(repeat, repeat); t.needsUpdate = true; return t; };
     this.snow = this.own(addSparkle(new T.MeshStandardMaterial({ color: look.snow, map: colorMap(.55), normalMap: normalMap(.55), normalScale: new T.Vector2(.7, .7), roughness: .82 }), { scale: 46, strength: 1.4, reach: 12 }));
     this.packed = this.own(addSparkle(new T.MeshStandardMaterial({ color: look.snow, map: colorMap(.45), normalMap: normalMap(.45), normalScale: new T.Vector2(.85, .85), roughness: .86 }), { scale: 40, strength: 1.2, reach: 14 }));
-    this.ballMat = this.own(new T.MeshStandardMaterial({ color: '#ffffff', map: colorMap(.35), normalMap: normalMap(.35), normalScale: new T.Vector2(1.1, 1.1), roughness: .78 }));
+    this.ballMat = this.own(new T.MeshStandardMaterial({ color: '#ffffff', map: colorMap(.35), normalMap: normalMap(.35), normalScale: new T.Vector2(1.1, 1.1), roughness: .78, emissive: '#a9bcd9', emissiveIntensity: .5 }));
     this.iceMat = this.own(new T.MeshPhysicalMaterial({ color: '#bfe6ff', roughness: .18, metalness: 0, clearcoat: 1, clearcoatRoughness: .2, emissive: '#2c7fc0', emissiveIntensity: .35, normalMap: normalMap(.5) }));
 
     // Ground: rolling snowfield, flattened and churned where the match is played.
@@ -554,69 +555,44 @@ export class World {
     return new T.Vector3(fort.left + (column + .5) * fort.blockW, row * fort.blockH + fort.blockH * .5, fort.z);
   }
 
+  // Sky above and bright snow below, as soft reflected light for the figures standing on the court.
+  reflect(renderer) {
+    const look = this.look, room = new T.Scene();
+    const geo = new T.SphereGeometry(20, 32, 16), p = geo.attributes.position, colors = new Float32Array(p.count * 3);
+    const sky = new T.Color(look.sky).multiplyScalar(1.25), haze = new T.Color(look.fog), snow = new T.Color(look.ground).lerp(new T.Color(look.snow), .25), c = new T.Color();
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i) / 20;
+      if (y > 0) c.copy(haze).lerp(sky, Math.min(1, y * 1.6)); else c.copy(haze).lerp(snow, Math.min(1, -y * 3));
+      c.toArray(colors, i * 3);
+    }
+    geo.setAttribute('color', new T.BufferAttribute(colors, 3));
+    const dome = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide }));
+    const glow = new T.Mesh(new T.SphereGeometry(1.6, 12, 8), new T.MeshBasicMaterial({ color: new T.Color(look.sun).multiplyScalar(7) }));
+    glow.position.set(...look.sunPos).normalize().multiplyScalar(17);
+    room.add(dome, glow);
+    const pmrem = new T.PMREMGenerator(renderer);
+    this.env = this.own(pmrem.fromScene(room, .03).texture);
+    this.ballMat.envMap = this.env; this.ballMat.envMapIntensity = .6; this.ballMat.needsUpdate = true;
+    pmrem.dispose(); geo.dispose(); dome.material.dispose(); glow.geometry.dispose(); glow.material.dispose();
+    return this.env;
+  }
+
   // ------------------------------------------------------------ athletes
   players() {
-    const tex = (image, column, row) => {
-      const t = this.own(new T.Texture(image)); t.colorSpace = T.SRGBColorSpace; t.repeat.set(1 / 3, 1 / 2); t.offset.set(column / 3, 1 - (row + 1) / 2);
-      t.anisotropy = 4; t.needsUpdate = true; return t;
-    };
-    const sheet = image => { const t = this.own(new T.Texture(image)); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true; return t; };
-    // Whole sheets feed the body shader, which blends between two poses. The cropped maps only shape the shadows.
-    this.sheets = [sheet(this.art.players), sheet(this.art.motion)];
-    this.poseMaps = [0, 1, 2].map(i => [tex(this.art.players, i, 0), tex(this.art.players, i, 1), tex(this.art.motion, i, 0), tex(this.art.motion, i, 1)]);
-    // Enough rows for the body to bend, lean and stretch smoothly.
-    this.playerGeo = this.own(new T.PlaneGeometry(2.25, 2.25, 6, 14)); this.playerGeo.translate(0, 1.125, 0);
+    this.kits = [0, 1, 2].map(i => makeKit(this.art.players, i, x => this.own(x), this.look));
     this.splatTex = this.own(new T.CanvasTexture(splatImage(128, 5)));
   }
   athlete(i) {
-    const u = {
-      flash: { value: 0 }, sheetA: { value: this.sheets[0] }, sheetB: { value: this.sheets[1] },
-      frames: { value: new T.Vector3(0, 0, 1) },   // pose from, pose to, blend
-      column: { value: i },
-      body: { value: new T.Vector4(0, 0, 1, 1) }   // bend sideways, lean toward camera, stretch x, stretch y
-    };
-    const mat = this.own(new T.MeshBasicMaterial({ map: this.sheets[0], alphaTest: .4, color: this.look.tint, side: T.DoubleSide, toneMapped: false, transparent: false }));
-    mat.onBeforeCompile = s => {
-      Object.assign(s.uniforms, u);
-      s.vertexShader = 'uniform vec4 body;\n' + s.vertexShader.replace('#include <begin_vertex>', `
-        vec3 transformed = vec3(position);
-        float h = clamp(position.y / 2.25, 0.0, 1.0);
-        float curve = h * h;
-        transformed.x *= mix(1.0, body.z, smoothstep(0.0, 0.35, h) * 0.6 + 0.4);
-        transformed.y *= body.w;
-        transformed.x += body.x * curve * 2.25;
-        transformed.z += body.y * curve * 2.25;
-        transformed.y -= (abs(body.x) + abs(body.y)) * curve * 0.5;`);
-      s.fragmentShader = `uniform float flash; uniform float column; uniform vec3 frames; uniform sampler2D sheetA; uniform sampler2D sheetB;
-        vec4 poseAt(float f, vec2 uv) {
-          vec2 c = clamp(uv, 0.004, 0.996);
-          vec2 at = vec2((c.x + column) / 3.0, (c.y + 1.0 - mod(f, 2.0)) / 2.0);
-          return f < 1.5 ? texture2D(sheetA, at) : texture2D(sheetB, at);
-        }\n` + s.fragmentShader.replace('#include <map_fragment>', `
-        vec4 poseA = poseAt(frames.x, vMapUv), poseB = poseAt(frames.y, vMapUv);
-        vec4 sampledDiffuseColor = mix(poseA, poseB, frames.z);
-        diffuseColor *= sampledDiffuseColor;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), flash);`);
-    };
-    const depth = this.own(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map: this.poseMaps[i][0], alphaTest: .4, side: T.DoubleSide }));
-    const mesh = new T.Mesh(this.playerGeo, mat); mesh.castShadow = true; mesh.customDepthMaterial = depth;
-    this.scene.add(mesh);
+    const puppet = new Puppet(this.kits[i], x => this.own(x));
+    if (this.env) for (const m of puppet.mats) { m.envMap = this.env; m.envMapIntensity = .75; }
+    this.scene.add(puppet.root);
     const contact = this.groundShadow(this.scene, 1.2, .55);
     const splatMat = this.own(new T.MeshBasicMaterial({ map: this.splatTex, transparent: true, depthWrite: false, toneMapped: false, color: '#ffffff' }));
-    const splat = new T.Mesh(this.plane, splatMat); splat.visible = false; mesh.add(splat);
-    return { mesh, mat, depth, flash: u.flash, frames: u.frames.value, body: u.body.value, contact, splat, splatLife: 0, index: i, frame: 0 };
-  }
-  // Blend quickly from the current pose into the next one instead of popping.
-  pose(a, frame, dt = 0) {
-    if (a.frame !== frame) {
-      a.frames.x = a.frames.z > .5 ? a.frames.y : a.frames.x;
-      a.frames.y = frame; a.frames.z = 0; a.frame = frame;
-      a.depth.map = this.poseMaps[a.index][frame];
-    }
-    a.frames.z = Math.min(1, a.frames.z + dt / .11);
+    const splat = new T.Mesh(this.plane, splatMat); splat.visible = false; puppet.root.add(splat);
+    return { puppet, mesh: puppet.root, flash: puppet.flash, contact, splat, splatLife: 0, index: i };
   }
   splatOn(a, localX, localY) {
-    a.splat.visible = true; a.splatLife = 1.4; a.splat.position.set(localX, localY, .05);
+    a.splat.visible = true; a.splatLife = 1.4; a.splat.position.set(localX, localY, .24);
     a.splat.rotation.z = Math.random() * 6; a.splat.scale.setScalar(.01);
   }
 
