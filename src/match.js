@@ -11,8 +11,9 @@ export const MAX_AMMO = 9;
 export const snowballsFor = tier => [3, 4, 5][tier - 1];
 
 export const points = { tag: 100, counter: 150, moving: 50, overTop: 75, out: 150, block: 10, dodge: 25, mathTier: 40, life: 150, clear: 300, yeti: 250 };
-// Now and then a tougher problem comes up. Solve it first try and the yeti charges the rival walls.
-export const CHALLENGE = { after: 2, gap: 3, chance: .22 };
+// Every match has one yeti to call. A tougher problem comes up as the third or fourth question; solve it first
+// try and the yeti charges the rival walls. Miss it and another challenge follows a couple of problems later.
+export const CHALLENGE = { first: [2, 3], retry: 2 };
 export const comboMultiplier = combo => combo >= 5 ? 2 : combo >= 3 ? 1.5 : 1;
 
 export class Match {
@@ -39,14 +40,14 @@ export class Match {
     this.solved = 0;
     this.firstTry = 0;
     this.asked = 0;
-    this.sinceChallenge = 0;
+    this.challengeAt = CHALLENGE.first[0] + Math.floor(rng() * (CHALLENGE.first[1] - CHALLENGE.first[0] + 1));
     this.yetis = 0;
     this.recent = [];
     this.question = this.nextQuestion();
   }
   nextQuestion(force = false) {
-    const challenge = force || (this.challenges && this.asked >= CHALLENGE.after && this.sinceChallenge >= CHALLENGE.gap && this.rng() < CHALLENGE.chance);
-    this.sinceChallenge = challenge ? 0 : this.sinceChallenge + 1;
+    const challenge = force || (this.challenges && this.yetis < 1 && this.asked >= this.challengeAt);
+    if (challenge) this.challengeAt = this.asked + 1 + CHALLENGE.retry;
     // A challenge is one step harder: the next tier up, or an early look at the next grade.
     let grade = this.trail.grade, tier = this.tier;
     if (challenge) { if (tier < 3) tier++; else if (grade < 6) { grade++; tier = 2; } }

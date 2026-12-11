@@ -90,16 +90,24 @@ test('Missing a challenge costs nothing', () => {
   assert.equal(r.reward.yeti, false); assert.equal(m.yetis, 0);
   assert.equal(m.tier, tier, 'the tier does not drop'); assert.equal(m.solved, solved, 'it does not count against the first-try rate');
 });
-test('Challenges are rare and never back to back', () => {
-  let total = 0, asked = 0;
+test('Every match offers the yeti once, early, and stops after it comes', () => {
   for (let game = 0; game < 200; game++) {
     const m = new Match(trails[2]);
-    let last = -10;
-    for (let i = 0; i < 14; i++) {
-      if (m.question.challenge) { total++; assert.ok(i - last > CHALLENGE.gap, 'spaced apart'); assert.ok(i >= CHALLENGE.after); last = i; }
-      asked++; solve(m); m.openSideline();
-    }
+    const seen = [];
+    for (let i = 0; i < 12; i++) { if (m.question.challenge) seen.push(i); solve(m); m.openSideline(); }
+    assert.equal(seen.length, 1, 'one challenge when it is solved first try');
+    assert.ok(seen[0] >= CHALLENGE.first[0] && seen[0] <= CHALLENGE.first[1], 'as the third or fourth question');
+    assert.equal(m.yetis, 1);
   }
-  const rate = total / asked;
-  assert.ok(rate > .04 && rate < .2, 'about one question in ten: ' + rate.toFixed(3));
+});
+test('A missed challenge comes round again until the yeti is called', () => {
+  const m = new Match(trails[0]);
+  const seen = [];
+  for (let i = 0; i < 12; i++) {
+    if (m.question.challenge) { seen.push(i); if (seen.length < 3) m.submit('x'); }
+    solve(m); m.openSideline();
+  }
+  assert.equal(seen.length, 3, 'two misses, then the one that calls the yeti');
+  assert.equal(seen[1] - seen[0], CHALLENGE.retry + 1); assert.equal(seen[2] - seen[1], CHALLENGE.retry + 1);
+  assert.equal(m.yetis, 1);
 });
