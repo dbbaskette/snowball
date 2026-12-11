@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Match, resultMedal, trails, MAX_AMMO, snowballsFor, comboMultiplier, points } from '../src/match.js';
+import { Match, resultMedal, trails, MAX_AMMO, snowballsFor, comboMultiplier, points, CHALLENGE } from '../src/match.js';
 
 const solve = m => m.submit(m.question.answer);
 
 test('Snowballs are only earned by solving, and a miss costs one', () => {
-  const m = new Match(trails[0]);
+  const m = new Match(trails[0], Math.random, { challenges: false });
   assert.equal(m.phase, 'math'); assert.equal(m.throwBall(), false);
   assert.equal(m.submit('not a number').correct, false); assert.equal(m.ammo, 0);
   const r = solve(m);
@@ -14,7 +14,7 @@ test('Snowballs are only earned by solving, and a miss costs one', () => {
   assert.ok(snowballsFor(3) > snowballsFor(2) && snowballsFor(2) > snowballsFor(1));
 });
 test('Two first-try answers raise the tier and a second try lowers it', () => {
-  const m = new Match(trails[1]);
+  const m = new Match(trails[1], Math.random, { challenges: false });
   solve(m); assert.equal(m.tier, 1);
   m.openSideline(); solve(m); assert.equal(m.tier, 2);
   m.openSideline(); solve(m); m.openSideline(); solve(m); assert.equal(m.tier, 3);
@@ -24,12 +24,12 @@ test('Two first-try answers raise the tier and a second try lowers it', () => {
   m.openSideline(); m.submit('x'); solve(m); assert.equal(m.tier, 2);
 });
 test('Two misses reveal the solution and skipping gives an easier problem', () => {
-  const m = new Match(trails[2]); m.tier = 3; m.question = m.nextQuestion();
+  const m = new Match(trails[2], Math.random, { challenges: false }); m.tier = 3; m.question = m.nextQuestion();
   assert.equal(m.submit('x').reveal, false); assert.equal(m.submit('x').reveal, true);
   m.skip(); assert.equal(m.tier, 2); assert.equal(m.question.tier, 2); assert.equal(m.attempts, 0);
 });
 test('Ammo is capped and each throw spends one', () => {
-  const m = new Match(trails[0]);
+  const m = new Match(trails[0], Math.random, { challenges: false });
   for (let i = 0; i < 6; i++) { m.openSideline(); solve(m); }
   assert.equal(m.ammo, MAX_AMMO);
   assert.equal(m.throwBall(), 'snow'); assert.equal(m.ammo, MAX_AMMO - 1); assert.equal(m.shots, 1);
@@ -37,7 +37,7 @@ test('Ammo is capped and each throw spends one', () => {
   assert.equal(m.throwBall(true), 'ice'); assert.equal(m.ice, ice - 1);
 });
 test('Tags, counters and streaks score as described', () => {
-  const m = new Match(trails[1]); solve(m);
+  const m = new Match(trails[1], Math.random, { challenges: false }); solve(m);
   const base = m.score;
   assert.equal(m.land({ kind: 'tag' }).gained, points.tag);
   assert.equal(m.land({ kind: 'tag', counter: true }).gained, points.tag + points.counter);
@@ -61,10 +61,45 @@ test('Knocking out every rival wins, and running out of hits loses', () => {
   }
 });
 test('Medals need a win; gold needs accuracy, a counter and first-try math', () => {
-  const m = new Match(trails[0]); m.result = 'won'; m.solved = 4; m.firstTry = 2;
+  const m = new Match(trails[0], Math.random, { challenges: false }); m.result = 'won'; m.solved = 4; m.firstTry = 2;
   m.shots = 10; m.hits = 3; assert.equal(resultMedal(m), 'Bronze');
   m.hits = 5; assert.equal(resultMedal(m), 'Silver');
   m.hits = 7; m.counters = 1; assert.equal(resultMedal(m), 'Silver', 'first-try math is too low for gold');
   m.firstTry = 4; assert.equal(resultMedal(m), 'Gold');
   m.counters = 0; assert.equal(resultMedal(m), 'Silver', 'gold needs a counter');
+});
+
+test('A challenge is one step harder and a first-try answer calls the yeti', () => {
+  const m = new Match(trails[0], Math.random, { challenges: false });
+  m.question = m.nextQuestion(true);
+  assert.equal(m.question.challenge, true); assert.equal(m.question.tier, 2); assert.equal(m.question.grade, 4);
+  const score = m.score, r = solve(m);
+  assert.equal(r.reward.yeti, true); assert.equal(m.yetis, 1);
+  m.ammo = 2; m.yetiSnow(20); assert.equal(m.ammo, MAX_AMMO);
+  assert.equal(m.yetiBonus(), points.yeti); assert.ok(m.score >= score + points.yeti);
+  m.tier = 3; m.openSideline(); m.question = m.nextQuestion(true);
+  assert.equal(m.question.grade, 5, 'at the top tier a challenge previews the next grade'); assert.equal(m.question.tier, 2);
+});
+test('Missing a challenge costs nothing', () => {
+  const m = new Match(trails[1], Math.random, { challenges: false });
+  solve(m); m.openSideline(); solve(m); m.openSideline();
+  const tier = m.tier, streak = m.mathStreak, solved = m.solved;
+  m.question = m.nextQuestion(true);
+  m.submit('x'); assert.equal(m.mathStreak, streak, 'the streak survives');
+  const r = solve(m);
+  assert.equal(r.reward.yeti, false); assert.equal(m.yetis, 0);
+  assert.equal(m.tier, tier, 'the tier does not drop'); assert.equal(m.solved, solved, 'it does not count against the first-try rate');
+});
+test('Challenges are rare and never back to back', () => {
+  let total = 0, asked = 0;
+  for (let game = 0; game < 200; game++) {
+    const m = new Match(trails[2]);
+    let last = -10;
+    for (let i = 0; i < 14; i++) {
+      if (m.question.challenge) { total++; assert.ok(i - last > CHALLENGE.gap, 'spaced apart'); assert.ok(i >= CHALLENGE.after); last = i; }
+      asked++; solve(m); m.openSideline();
+    }
+  }
+  const rate = total / asked;
+  assert.ok(rate > .04 && rate < .2, 'about one question in ten: ' + rate.toFixed(3));
 });

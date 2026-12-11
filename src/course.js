@@ -89,6 +89,12 @@ export class Fort {
     }
     return out;
   }
+  // Knock the whole wall down at once. Returns the blocks that fell.
+  flatten() {
+    const fallen = this.blocks();
+    this.stacks = this.stacks.map(() => []);
+    return fallen;
+  }
   blocks() {
     const list = [];
     this.stacks.forEach((stack, column) => stack.forEach((block, row) => list.push({ ...block, column, row })));

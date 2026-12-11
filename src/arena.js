@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.min.js';
 import { World, lookFor, screenSplat } from './world.js';
 import { Fort, makeShot, ballAt, firstContact, crosswind, apex, BALL_RADIUS } from './course.js';
 import { Squad } from './rivals.js';
+import { Yeti } from './yeti.js';
 
 export const names = ['Riley', 'Alex', 'Kai'];
 const LANE = 1.25;
@@ -9,12 +10,8 @@ const EYE = { stand: 1.8, duck: .95 };
 const COVER_GAP = 2.2;            // your snow wall stands this far in front of you
 const depths = { 4: [-.9, -1.8, -1.1], 5: [-.5, -2.4, -1.4], 6: [-2.0, -.6, -2.8] };
 const vec = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
+const lerpN = (a, b, t) => a + (b - a) * t;
 
-// A damped spring: values overshoot their target a little and settle, which reads as weight.
-function spring(o, key, vel, target, stiff, damp, dt) {
-  o[vel] += ((target - o[key]) * stiff - o[vel] * damp) * dt;
-  o[key] += o[vel] * dt;
-}
 
 export class Arena {
   constructor(container, overlay, trail, events, art) {
@@ -38,6 +35,7 @@ export class Arena {
     this.canvas.setAttribute('aria-label', 'Snowball court. Aim with the pointer, hold to lob, release to throw.');
 
     this.world = new World(this.scene, art, trail, { mobile: this.mobile });
+    this.world.reflect(this.renderer);
     this.squad = new Squad(trail.grade, trail.rivals);
     this.forts = depths[trail.grade].map(z => new Fort({ z, columns: 4, rows: 3, blockW: .5, blockH: .36, hp: 2 }));
     this.cover = [-1, 0, 1].map(lane => new Fort({ x: lane * LANE, columns: 2, rows: 3, blockW: .62, blockH: .35, hp: 2 }));
@@ -60,7 +58,7 @@ export class Arena {
     this.splats = [1, 2, 3].map(seed => screenSplat(seed, art.powder));
 
     // Balls
-    this.shots = []; this.incoming = [];
+    this.shots = []; this.incoming = []; this.gifts = []; this.yeti = null;
     this.ballPool = [];
     this.time = 0; this.timeScale = 1; this.slow = 0; this.shake = 0; this.kick = 0;
     this.lane = 0; this.duckHeld = false; this.duck = 0; this.wind = 0; this.iceArmed = false;
@@ -153,7 +151,9 @@ export class Arena {
   // Keyboard players: snap the reticle onto a rival, then hold and release a key to throw.
   snapTo(i) {
     const a = this.actors[i]; if (!a || this.squad.rivals[i].out) return;
-    const p = this.screen(vec(a.mesh.position.x, Math.max(1.2, a.mesh.position.y + 1.65), a.mesh.position.z));
+    // Aim at the chest, or just over the wall when the rival is tucked in behind it.
+    const f = this.forts[i], wall = Math.abs(a.mesh.position.x - f.x) < f.width / 2 + .1 ? f.height(Math.max(0, f.column(a.mesh.position.x))) : 0;
+    const p = this.screen(vec(a.mesh.position.x, Math.max(wall + .14, a.puppet.top - .3), a.mesh.position.z));
     this.pointer.x = p.x; this.pointer.y = p.y; this.pointer.active = true; this.pointer.type = 'mouse';
   }
   nudge(dx, dy) {
@@ -206,7 +206,7 @@ export class Arena {
     let depth = this.forts[1].z - .8, best = Infinity;
     this.actors.forEach((a, i) => {
       if (this.squad.rivals[i].out) return;
-      const s = this.screen(vec(a.mesh.position.x, a.mesh.position.y + 1.3, a.mesh.position.z));
+      const s = this.screen(vec(a.mesh.position.x, a.puppet.top * .72, a.mesh.position.z));
       const d = Math.hypot(s.x - point.x, s.y - point.y);
       if (d < best) { best = d; depth = a.mesh.position.z; }
     });
@@ -240,6 +240,59 @@ export class Arena {
   }
   resupply() { this.squad.hold(1.3); this.prev = performance.now(); }
 
+  // ------------------------------------------------------------ the yeti
+  // A solved challenge: the yeti charges across the court and flattens every rival wall still standing.
+  callYeti() {
+    if (this.yeti?.active) return false;
+    if (!this.yeti) { this.yeti = new Yeti(x => this.world.own(x), this.world.env); this.scene.add(this.yeti.root); this.yetiShadow = this.world.groundShadow(this.scene, 2.6, 1.3); }
+    const dir = Math.random() < .5 ? -1 : 1;
+    const half = Math.tan(this.camera.fov * Math.PI / 360) * this.camera.aspect * (this.distance + 3.5) + 2.6;
+    const line = this.forts.map(f => [f.x, f.z]).sort((a, b) => a[0] - b[0]);
+    const depth = x => {
+      if (x <= line[0][0]) return line[0][1];
+      for (let i = 1; i < line.length; i++) if (x <= line[i][0]) { const t = (x - line[i - 1][0]) / (line[i][0] - line[i - 1][0]), e = t * t * (3 - 2 * t); return line[i - 1][1] + (line[i][1] - line[i - 1][1]) * e; }
+      return line[line.length - 1][1];
+    };
+    this.yeti.start({ dir, from: -dir * half, to: dir * half, walls: this.forts.map(f => f.x), depth });
+    this.squad.hold(2 * half / 4.2 + .6);
+    return true;
+  }
+  updateYeti(dt) {
+    const y = this.yeti;
+    if (y?.active) {
+      const e = y.update(dt);
+      this.yetiShadow.visible = !e.done; this.yetiShadow.position.set(e.x, .022, e.z + .1);
+      for (const sx of e.steps) {
+        this.world.puff(vec(sx, .1, e.z + .2), { count: 9, speed: 1.5, size: .6, life: .9, up: .7 });
+        this.world.chunk(vec(sx, .1, e.z + .2), { count: 4, speed: 2, up: 2 });
+        if (!this.reduced) this.shake = Math.max(this.shake, .42);
+        this.events.sound('stomp');
+      }
+      if (e.smash >= 0) this.smashWall(e.smash, y.k.dir);
+      if (e.done) this.squad.hold(.9);
+    }
+    // The flattened walls fly to you as packed snowballs.
+    for (let i = this.gifts.length - 1; i >= 0; i--) {
+      const g = this.gifts[i]; g.t += dt / g.life;
+      if (g.t < 0) continue;
+      if (!g.mesh) g.mesh = this.ball(BALL_RADIUS * 1.15, false);
+      const e = Math.min(1, g.t), ease = e * e * (3 - 2 * e), cam = this.camera.position;
+      g.mesh.position.set(lerpN(g.from.x, cam.x + .55, ease), lerpN(g.from.y, cam.y - .62, ease) + Math.sin(e * Math.PI) * g.arc, lerpN(g.from.z, cam.z - 1.5, ease));
+      g.mesh.userData.shadow.position.set(g.mesh.position.x, .02, g.mesh.position.z);
+      if (g.t >= 1) { this.free(g.mesh); this.gifts.splice(i, 1); this.kick = Math.max(this.kick, .5); this.events.yetiSnow(); }
+    }
+  }
+  smashWall(i, dir) {
+    const f = this.forts[i], fallen = f.flatten(), a = this.actors[i];
+    for (const b of fallen) this.world.chunk(this.world.blockCenter(f, b.column, b.row), { count: 5, size: .11, speed: 3.4, up: 3.6 });
+    this.world.puff(vec(f.x, .5, f.z + .2), { count: 34, speed: 3.2, size: 1, life: 1.5, up: 1.6 });
+    this.world.puff(vec(f.x, .2, f.z + .3), { count: 16, speed: 1.2, size: 1.3, life: 1.9, up: .4 });
+    if (!this.reduced) this.shake = 1;
+    a.scare = 1.7; a.scareDir = dir;
+    for (let n = 0; n < 3; n++) this.gifts.push({ mesh: null, t: -.18 - n * .16, life: .85, arc: 1.5 + n * .25, from: vec(f.x + (n - 1) * .4, .45, f.z + .2) });
+    this.events.yetiSmash(names[i], fallen.length);
+  }
+
   ball(radius, ice) {
     let m = this.ballPool.find(b => !b.visible);
     if (!m) { m = new T.Mesh(this.world.ballGeo, this.world.ballMat); m.castShadow = true; this.scene.add(m); this.ballPool.push(m); }
@@ -253,8 +306,9 @@ export class Arena {
   // ------------------------------------------------------------ simulation
   body(i) {
     const a = this.actors[i], r = this.squad.rivals[i];
-    const p = a.mesh.position, sy = a.mesh.scale.y;
-    return { x: p.x, y: p.y + 1.22 * sy, z: p.z, rx: .38, ry: .84 * sy, index: i, rival: r };
+    // An ellipse from the snow to the top of the helmet, so a crouching rival is a smaller target.
+    const p = a.mesh.position, half = a.puppet.top / 2;
+    return { x: p.x, y: half + .02, z: p.z, rx: .34, ry: half, index: i, rival: r };
   }
   playerBody() {
     const eye = this.camera.position.y;
@@ -285,6 +339,7 @@ export class Arena {
     this.updateActors(dt);
     this.updateShots(dt);
     this.updateIncoming(dt);
+    this.updateYeti(dt);
     this.fortViews.forEach(v => this.world.placeWall(v, dt));
     this.coverViews.forEach(v => this.world.placeWall(v, dt));
     this.world.update(this.time, dt, this.wind, this.camera);
@@ -308,99 +363,41 @@ export class Arena {
     this.container.style.setProperty('--lift', (this.duck * 3).toFixed(2) + '%');
   }
   updateActors(dt) {
-    const calm = this.reduced, rules = this.squad.rules;
+    const calm = this.reduced, cam = this.camera.position;
     this.squad.rivals.forEach((r, i) => {
-      const a = this.actors[i], f = this.forts[i], m = a.mesh;
-      const k = a.anim ||= { y: -1.25, vy: 0, bend: 0, vb: 0, lean: 0, vl: 0, tall: 1, vt: 0, state: '', age: 0, stride: 0, step: 0, taunt: false, cheer: 0, hitDir: 1, x: f.x, seed: i * 2.1 };
-      if (r.out) return this.wipeout(a, k, f, i, dt);
-      if (k.state !== r.state) {
-        // Each change of intent gets a physical kick so the body overshoots and settles.
-        if (r.state === 'release') { k.vl += 3.2; k.vt += 1.6; }
-        else if (r.state === 'flinch') { k.hitDir = Math.random() < .5 ? -1 : 1; k.vt -= 2.4; k.vl -= 2.2; k.vb += k.hitDir * 2; }
-        else if (r.state === 'windup' && k.state === 'step') k.vt -= 1.4;
-        else if (r.state === 'peek') k.taunt = Math.random() < .4;
-        if (r.state !== 'peek') k.taunt = false;
-        k.state = r.state; k.age = 0;
-      }
-      k.age += dt; k.cheer = Math.max(0, k.cheer - dt);
-      const t = this.time + k.seed, breathe = Math.sin(t * 2.1) * .012;
-      const shuffle = r.state === 'hide' && !calm ? Math.sin(t * .7) * .09 : 0;
-      const x = f.x + r.offset + shuffle;
-      const vx = (x - k.x) / Math.max(dt, .001); k.x = x;
-      const moving = r.moving && Math.abs(vx) > .25 ? Math.sign(vx) : 0;
-      let bend = 0, lean = 0, tall = 1 + breathe, hop = 0;
-      if (r.state === 'hide') bend = Math.sin(t * .8) * .02;
-      else if (r.state === 'peek') {
-        bend = Math.sin(k.age * 4.2) * .07;
-        if (k.taunt) { hop = Math.abs(Math.sin(k.age * 9)) * .15; bend *= 1.6; }
-      } else if (r.moving) {
-        k.stride += dt * 9.5;
-        bend = moving * .15; lean = .04;
-        hop = Math.abs(Math.sin(k.stride)) * .12; tall = 1 + Math.sin(k.stride * 2) * .04;
-        const beat = Math.floor(k.stride / Math.PI);
-        if (beat !== k.step && !calm) { k.step = beat; this.world.puff(vec(x, .06, f.z - .7), { count: 3, speed: .5, size: .24, life: .5, up: .3 }); }
-      } else if (r.state === 'windup') {
-        // Coil back and down, trembling as the throw gets close.
-        const load = Math.min(1, k.age / rules.windup);
-        lean = -.08 - .13 * load; tall = 1 - .09 * load;
-        bend = .05 * load + (load > .6 ? Math.sin(k.age * 38) * .012 * (load - .6) / .4 : 0);
-      } else if (r.state === 'release') {
-        const q = k.age / .45;
-        lean = q < .4 ? .3 : .05; tall = q < .3 ? 1.1 : 1;
-        hop = Math.sin(Math.min(1, q / .6) * Math.PI) * .12;
-      } else if (r.state === 'flinch') { lean = -.2; bend = k.hitDir * .16; tall = .9; }
-      if (k.cheer > 0) { hop = Math.abs(Math.sin(k.cheer * 10)) * .2; tall = 1.05; bend = Math.sin(k.cheer * 10) * .05; }
-      if (calm) { bend = lean = hop = 0; tall = 1; }
-      spring(k, 'y', 'vy', -r.cover * 1.22 - .03, 210, 17, dt);
-      spring(k, 'bend', 'vb', bend, 160, 13, dt);
-      spring(k, 'lean', 'vl', lean, 170, 12, dt);
-      spring(k, 'tall', 'vt', tall, 190, 13, dt);
-      const frame = k.cheer > 0 || (k.taunt && r.state === 'peek') ? 3 : r.frame;
-      this.world.pose(a, frame, dt);
-      const flip = frame === 2 && moving < 0 ? -1 : 1;
-      const stretch = T.MathUtils.clamp(k.tall, .75, 1.25);
-      m.position.set(x, Math.min(.5, k.y) + hop, f.z - .82);
-      m.scale.set(flip, 1, 1);
-      a.body.set(k.bend * flip, k.lean, 1 / Math.sqrt(stretch), stretch * (1 - r.cover * .06));
-      const hurt = r.hurt > 0 && !calm ? Math.sin(r.hurt * 30) * r.hurt * .12 : 0;
-      m.rotation.z = hurt;
-      m.rotation.y = Math.atan2(this.camera.position.x - m.position.x, this.camera.position.z - m.position.z) * .8;
+      const a = this.actors[i], f = this.forts[i], puppet = a.puppet, z = f.z - .82;
+      a.cheer = Math.max(0, (a.cheer || 0) - dt); a.scare = Math.max(0, (a.scare || 0) - dt);
       a.flash.value = Math.max(0, a.flash.value - dt * 4);
-      a.contact.position.set(m.position.x + .1, .021, m.position.z + .05);
-      const air = 1 - Math.min(.5, hop * 2);
-      a.contact.scale.set((1.1 - r.cover * .3) * air, .5 * air, 1);
+      if (r.out) {
+        // A backwards tumble through the air, a landing in a burst of powder, then a slow fade.
+        if (!a.outTime) { a.outTime = 0; a.outX = a.mesh.position.x; a.outDir = i === 0 ? -1 : i === 2 ? 1 : Math.random() < .5 ? -1 : 1; }
+        a.outTime += dt;
+        const fall = puppet.knock(dt, { x: a.outX, z, dir: a.outDir, calm });
+        if (fall.landed) {
+          const at = vec(fall.x, .15, fall.z + .1);
+          this.world.puff(at, { count: 22, speed: 2.4, size: .7, life: 1.2, up: 1.4 });
+          this.world.chunk(at, { count: 9, speed: 2.8, up: 2.6 });
+          if (!calm) this.shake = Math.max(this.shake, .35);
+          this.events.sound('thud');
+        }
+        a.contact.visible = fall.visible && fall.grounded;
+        a.contact.position.set(fall.x, .02, fall.z); a.contact.scale.set(1.5, .5, 1);
+        return this.fadeSplat(a, dt);
+      }
+      if (a.state !== r.state) { a.state = r.state; a.taunt = r.state === 'peek' && Math.random() < .4; }
+      // Rivals never stand perfectly still behind their wall.
+      const shuffle = r.state === 'hide' && !calm ? Math.sin((this.time + i * 2.1) * .7) * .09 : 0;
+      const x = f.x + r.offset + shuffle;
+      const steps = puppet.update(dt, {
+        x, z, yaw: Math.atan2(cam.x - x, cam.z - z) * .8, state: r.state, cover: r.cover, windup: this.squad.rules.windup,
+        cheer: a.cheer, taunt: a.taunt, scare: a.scare, scareDir: a.scareDir, time: this.time + i * 2.1, calm
+      });
+      if (!calm) for (const sx of steps) this.world.puff(vec(sx, .06, z + .12), { count: 3, speed: .5, size: .24, life: .5, up: .3 });
+      a.contact.position.set(x + .1, .021, z + .05);
+      const squat = 1.15 - puppet.top * .12;
+      a.contact.scale.set(squat, .5, 1);
       this.fadeSplat(a, dt);
     });
-  }
-  // Knocked out: a backwards tumble through the air, a landing in a burst of powder, then a slow fade.
-  wipeout(a, k, f, i, dt) {
-    const m = a.mesh, air = .8;
-    if (!a.outTime) {
-      a.outTime = 0; a.outFrom = { x: m.position.x, y: Math.max(-.4, m.position.y) };
-      a.outDir = i === 0 ? -1 : i === 2 ? 1 : Math.random() < .5 ? -1 : 1;
-    }
-    const t = a.outTime += dt, u = Math.min(1, t / air), dir = a.outDir;
-    this.world.pose(a, 3, dt);
-    const angle = this.reduced ? 0 : -dir * (u * u * .4 + u * .6) * (Math.PI * 2 + 1.45);
-    const settle = t > air ? Math.exp(-(t - air) * 7) * Math.abs(Math.sin((t - air) * 16)) * .12 : 0;
-    const cx = a.outFrom.x + dir * u * 1.3, cy = a.outFrom.y * (1 - u) + Math.sin(u * Math.PI) * 1.05 - u * 1.0 + settle;
-    // The sprite pivots at its boots, so shift it to spin about its middle.
-    m.position.set(cx + Math.sin(angle) * 1.125, cy + 1.125 - Math.cos(angle) * 1.125, f.z - .82 - u * .8);
-    m.rotation.set(0, 0, angle); m.scale.set(1, 1, 1);
-    a.body.set(0, 0, 1, t < air ? 1.06 : 1);
-    if (t >= air && !a.landed) {
-      a.landed = true;
-      const at = vec(cx, .15, m.position.z + .1);
-      this.world.puff(at, { count: 22, speed: 2.4, size: .7, life: 1.2, up: 1.4 });
-      this.world.chunk(at, { count: 9, speed: 2.8, up: 2.6 });
-      if (!this.reduced) this.shake = Math.max(this.shake, .35);
-      this.events.sound('thud');
-    }
-    a.mat.transparent = true; a.mat.opacity = Math.max(0, 1 - Math.max(0, t - 1.9) * 1.5);
-    a.flash.value = Math.max(0, a.flash.value - dt * 4);
-    m.visible = a.mat.opacity > 0; a.contact.visible = m.visible && t > air * .5;
-    a.contact.position.set(cx, .02, m.position.z); a.contact.scale.set(1.5, .5, 1);
-    this.fadeSplat(a, dt);
   }
   fadeSplat(a, dt) {
     if (a.splatLife <= 0) return;
@@ -423,7 +420,7 @@ export class Arena {
       }
     } else if (e.type === 'throw') {
       const a = this.actors[i], rules = this.squad.rules;
-      const start = vec(a.mesh.position.x - .42 * a.mesh.scale.x, a.mesh.position.y + 2.0, a.mesh.position.z + .2);
+      const start = a.puppet.handPosition(vec()); start.z += .2;
       const ducked = this.duck > .5;
       const err = () => (Math.random() * 2 - 1) * rules.aimError;
       let target;
@@ -464,7 +461,7 @@ export class Arena {
         const moving = r.moving;
         const res = r.hit(shot.ice ? 2 : 1);
         a.flash.value = .85;
-        this.world.splatOn(a, (hit.point.x - a.mesh.position.x) * a.mesh.scale.x, (hit.point.y - a.mesh.position.y) / a.mesh.scale.y);
+        this.world.splatOn(a, hit.point.x - a.mesh.position.x, hit.point.y);
         this.world.burst(vec(at.x, at.y, at.z + .15), { power: 1.1, dir, ice: shot.ice });
         result = { kind: 'tag', counter: res.counter, moving, out: res.out, overTop: wasHiding && shot.apex > this.forts[b.index].height(1) + .6, rival: b.index };
         if (res.counter) this.squad.hold(1.2);
@@ -497,7 +494,7 @@ export class Arena {
         this.events.incoming(res.broken.length ? 'breach' : 'blocked');
       } else if (hit?.kind === 'body') {
         this.shake = 1; this.hitSplat();
-        const thrower = this.actors[shot.from]?.anim; if (thrower) thrower.cheer = 1.1;
+        const thrower = this.actors[shot.from]; if (thrower) thrower.cheer = 1.1;
         this.events.incoming('hit');
       } else if (hit?.kind === 'ground') {
         this.world.burst(vec(hit.point.x, .05, hit.point.z), { power: .7 });
@@ -552,7 +549,7 @@ export class Arena {
     // Name tags
     this.squad.rivals.forEach((r, i) => {
       const tag = this.tags[i], a = this.actors[i], f = this.forts[i];
-      const top = Math.max(a.mesh.position.y + 2.32, f.height(1) + .45);
+      const top = Math.max(a.puppet.top + .42, f.height(1) + .45);
       const p = this.screen(vec(a.mesh.position.x, top, a.mesh.position.z));
       tag.style.transform = 'translate(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px) translate(-50%,-100%)';
       const state = r.out ? 'out' : r.winding ? 'windup' : r.exposed ? 'open' : 'cover';

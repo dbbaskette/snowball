@@ -10,13 +10,16 @@ export const MAX_AMMO = 9;
 // Harder problems pack more snow. A third-tier problem solved first try also packs an ice ball.
 export const snowballsFor = tier => [3, 4, 5][tier - 1];
 
-export const points = { tag: 100, counter: 150, moving: 50, overTop: 75, out: 150, block: 10, dodge: 25, mathTier: 40, life: 150, clear: 300 };
+export const points = { tag: 100, counter: 150, moving: 50, overTop: 75, out: 150, block: 10, dodge: 25, mathTier: 40, life: 150, clear: 300, yeti: 250 };
+// Now and then a tougher problem comes up. Solve it first try and the yeti charges the rival walls.
+export const CHALLENGE = { after: 2, gap: 3, chance: .22 };
 export const comboMultiplier = combo => combo >= 5 ? 2 : combo >= 3 ? 1.5 : 1;
 
 export class Match {
-  constructor(trail, rng = Math.random) {
+  constructor(trail, rng = Math.random, { challenges = true } = {}) {
     this.trail = trail;
     this.rng = rng;
+    this.challenges = challenges;
     this.phase = 'math';
     this.score = 0;
     this.ammo = 0;
@@ -36,11 +39,19 @@ export class Match {
     this.solved = 0;
     this.firstTry = 0;
     this.asked = 0;
+    this.sinceChallenge = 0;
+    this.yetis = 0;
     this.recent = [];
     this.question = this.nextQuestion();
   }
-  nextQuestion() {
-    const q = makeQuestion(this.trail.grade, this.tier, { rng: this.rng, avoid: this.recent });
+  nextQuestion(force = false) {
+    const challenge = force || (this.challenges && this.asked >= CHALLENGE.after && this.sinceChallenge >= CHALLENGE.gap && this.rng() < CHALLENGE.chance);
+    this.sinceChallenge = challenge ? 0 : this.sinceChallenge + 1;
+    // A challenge is one step harder: the next tier up, or an early look at the next grade.
+    let grade = this.trail.grade, tier = this.tier;
+    if (challenge) { if (tier < 3) tier++; else if (grade < 6) { grade++; tier = 2; } }
+    const q = makeQuestion(grade, tier, { rng: this.rng, avoid: this.recent });
+    q.challenge = challenge;
     this.recent = [q.id, ...this.recent].slice(0, 4);
     this.attempts = 0;
     this.asked++;
@@ -58,31 +69,39 @@ export class Match {
     const q = this.question;
     if (!checkAnswer(q, text)) {
       this.attempts++;
-      this.mathStreak = 0;
+      // Missing a challenge costs nothing: it is a bonus, not a test.
+      if (!q.challenge) this.mathStreak = 0;
       return { correct: false, reveal: this.attempts >= 2 };
     }
     const first = this.attempts === 0;
     const snowballs = Math.max(1, snowballsFor(q.tier) - this.attempts);
     const ice = first && (q.tier === 3 || (this.mathStreak + 1) % 3 === 0) ? 1 : 0;
     const bonus = first ? points.mathTier * q.tier : 0;
-    this.solved++;
-    if (first) { this.firstTry++; this.mathStreak++; } else this.mathStreak = 0;
+    const yeti = q.challenge && first;
+    if (!q.challenge || first) this.solved++;
+    if (first) { this.firstTry++; this.mathStreak++; } else if (!q.challenge) this.mathStreak = 0;
+    if (yeti) this.yetis++;
     this.ammo = Math.min(MAX_AMMO, this.ammo + snowballs);
     this.ice = Math.min(3, this.ice + ice);
     this.score += bonus;
     const before = this.tier;
     // Two first-try answers in a row move up a tier; needing a second try steps down.
     if (first && this.mathStreak % 2 === 0) this.tier = Math.min(3, this.tier + 1);
-    if (!first) this.tier = Math.max(1, this.tier - 1);
+    if (!first && !q.challenge) this.tier = Math.max(1, this.tier - 1);
     this.phase = 'field';
     this.question = this.nextQuestion();
-    return { correct: true, reward: { snowballs, ice, bonus, first, tierChange: this.tier - before } };
+    return { correct: true, reward: { snowballs, ice, bonus, first, yeti, tierChange: this.tier - before } };
   }
   // After a revealed solution, move on to a fresh, slightly easier problem.
   skip() {
-    this.tier = Math.max(1, this.tier - 1);
+    if (!this.question.challenge) this.tier = Math.max(1, this.tier - 1);
     this.question = this.nextQuestion();
   }
+  // The yeti's rampage sends the rivals' snow your way.
+  yetiSnow(count = 1) {
+    this.ammo = Math.min(MAX_AMMO, this.ammo + count);
+  }
+  yetiBonus() { this.score += points.yeti; return points.yeti; }
   throwBall(ice = false) {
     if (this.phase !== 'field' || this.ammo < 1) return false;
     this.ammo--;

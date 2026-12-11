@@ -127,3 +127,10 @@ test('A hidden rival patches its wall after a while', () => {
   for (let i = 0; i < 60 * 8; i++) r.update(1 / 60, events);
   assert.ok(events.some(e => e.type === 'rebuild'));
 });
+
+test('Flattening a wall removes every block and it can be rebuilt', () => {
+  const fort = new Fort({ columns: 4, rows: 3 });
+  const fallen = fort.flatten();
+  assert.equal(fallen.length, 12); assert.equal(fort.blocks().length, 0); assert.equal(fort.height(1), 0);
+  assert.ok(fort.restoreOne()); assert.equal(fort.blocks().length, 1);
+});
