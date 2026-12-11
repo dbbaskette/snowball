@@ -1,5 +1,9 @@
 import { trails, Match, resultMedal, MAX_AMMO, snowballsFor } from './match.js';
 import { windSpeed } from './course.js';
+// Loaded up front so a page reload always refreshes every module together. Loading these on demand let a
+// browser pair a fresh page with a stale cached arena after a new release.
+import { Arena } from './arena.js';
+import { loadArt } from './world.js';
 
 const $ = id => document.getElementById(id);
 const icon = name => '<svg class="icon" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
@@ -365,7 +369,6 @@ async function start(grade) {
   const launcher = document.activeElement; if (launcher?.closest('#lobby')) lastLauncher = launcher;
   try {
     launcher?.setAttribute('aria-busy', 'true');
-    const [{ Arena }, { loadArt }] = await Promise.all([import('./arena.js'), import('./world.js')]);
     const art = await loadArt(grade);
     if (dialog.open) dialog.close();
     paused = false; finishing = 0; arena?.dispose(); arena = null;
