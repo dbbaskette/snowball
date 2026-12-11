@@ -433,7 +433,7 @@ export class World {
 
   effects() {
     // Powder puffs: soft cloud sprites that billow out and fade.
-    const max = 320;
+    const max = 520;
     const geo = this.own(new T.BufferGeometry());
     this.puffPos = new Float32Array(max * 3); this.puffData = new Float32Array(max * 2);
     geo.setAttribute('position', new T.BufferAttribute(this.puffPos, 3));
@@ -451,7 +451,7 @@ export class World {
     this.puffPoints = new T.Points(geo, mat); this.puffPoints.frustumCulled = false; this.puffPoints.renderOrder = 5; this.scene.add(this.puffPoints);
 
     // Chunks: packed snow fragments that tumble, bounce and settle.
-    this.chunkMax = 140;
+    this.chunkMax = 200;
     this.chunkMesh = new T.InstancedMesh(this.chunkGeo, this.packed, this.chunkMax);
     this.chunkMesh.castShadow = true; this.chunkMesh.receiveShadow = true; this.chunkMesh.count = 0;
     this.chunkMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);

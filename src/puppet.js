@@ -347,6 +347,13 @@ export class Puppet {
     this.pose();
     return landed;
   }
+  // Back on their feet for the next round.
+  revive() {
+    this.k = { state: '', age: 0, x: null, stride: 0, hitDir: 1, out: 0, landed: false, yaw: 0 };
+    this.p = { ...REST }; for (const key of KEYS) this.v[key] = 0;
+    this.loose = false; this.root.visible = true; this.root.rotation.set(0, 0, 0);
+    for (const m of this.mats) { m.transparent = false; m.opacity = 1; }
+  }
   // Knocked out: lifted off the snow and tipped over backwards, limbs flailing, to land flat on their back.
   knock(dt, s) {
     const k = this.k, air = .85;

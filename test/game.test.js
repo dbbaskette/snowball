@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Match, resultMedal, trails, MAX_AMMO, snowballsFor, comboMultiplier, points, CHALLENGE } from '../src/match.js';
+import { Match, resultMedal, trails, MAX_AMMO, snowballsFor, comboMultiplier, points, CHALLENGE, ROUNDS, ROUND_HEAL } from '../src/match.js';
 
 const solve = m => m.submit(m.question.answer);
 
@@ -51,7 +51,14 @@ test('Tags, counters and streaks score as described', () => {
 test('Knocking out every rival wins, and running out of hits loses', () => {
   for (const trail of trails) {
     const win = new Match(trail); solve(win);
-    for (let i = 0; i < trail.rivals; i++) win.land({ kind: 'tag', out: true });
+    for (let round = 1; round <= ROUNDS; round++) {
+      assert.equal(win.round, round); assert.equal(win.phase, 'field');
+      for (let i = 0; i < trail.rivals; i++) {
+        const info = win.land({ kind: 'tag', out: true });
+        assert.equal(info.round, i === trail.rivals - 1 && round < ROUNDS ? round + 1 : 0, 'the clearing throw announces the next round');
+      }
+    }
+    assert.equal(win.knockouts, trail.rivals * ROUNDS);
     assert.equal(win.phase, 'done'); assert.equal(win.result, 'won'); assert.equal(win.throwBall(), false);
     assert.equal(win.lifeBonus, trail.lives * points.life);
     const lose = new Match(trail); solve(lose);
@@ -110,4 +117,14 @@ test('A missed challenge comes round again until the yeti is called', () => {
   assert.equal(seen.length, 3, 'two misses, then the one that calls the yeti');
   assert.equal(seen[1] - seen[0], CHALLENGE.retry + 1); assert.equal(seen[2] - seen[1], CHALLENGE.retry + 1);
   assert.equal(m.yetis, 1);
+});
+test('Clearing a round gives two hits back and a bonus, up to full health', () => {
+  const m = new Match(trails[0], Math.random, { challenges: false }); solve(m);
+  m.tagged(); m.tagged(); m.tagged();
+  const before = m.score;
+  for (let i = 0; i < 3; i++) m.land({ kind: 'miss' }), m.land({ kind: 'tag', out: true });
+  assert.equal(m.round, 2); assert.equal(m.down, 0); assert.equal(m.lives, trails[0].lives - 3 + ROUND_HEAL);
+  assert.ok(m.score >= before + points.round);
+  for (let i = 0; i < 3; i++) m.land({ kind: 'tag', out: true });
+  assert.equal(m.round, 3); assert.equal(m.lives, trails[0].lives, 'never above the starting hits');
 });
