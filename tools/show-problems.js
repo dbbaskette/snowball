@@ -3,6 +3,7 @@
 //   npm run problems -- 2       grade 2 only (0 or k for kindergarten)
 //   npm run problems -- 2 5     five samples of each problem
 import { auditAll, gradeName } from './problem-check.js';
+import { answerLabel } from '../src/questions.js';
 
 const [which, count = 2] = process.argv.slice(2);
 const only = which === undefined ? null : /^k/i.test(which) ? 0 : Number(which);
@@ -17,7 +18,7 @@ for (const p of auditAll({ samples: 300 })) {
     if (seen.has(q.prompt) || seen.size >= count) continue;
     seen.add(q.prompt);
     console.log(`  Q: ${q.prompt}${q.art ? ' [' + q.art.replace(/\n/g, ' / ') + ']' : ''}${q.options ? '   (' + q.options.join(' | ') + ')' : ''}`);
-    console.log(`     A: ${q.answer}${q.unit ? ' ' + q.unit : ''}   hint: ${q.hint}`);
+    console.log(`     A: ${answerLabel(q)}   hint: ${q.hint}`);
     console.log(`     steps: ${q.steps.join('  →  ')}`);
   }
 }

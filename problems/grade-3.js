@@ -24,7 +24,7 @@ export default [
     hint: 'Count by {k}s until you reach {total}. How many counts did you make?',
     steps: ['{total} ÷ {k} = {q}', 'It fills {q} bags.'] },
 
-  { tier: 1, topic: 'Shopping with 2s, 5s and 10s', standard: '3.OA.A.3', unit: 'dollars',
+  { tier: 1, topic: 'Shopping with 2s, 5s and 10s', standard: '3.OA.A.3', unit: '$',
     ask: 'One {thing} costs ${p}. How many dollars do {n} of them cost?',
     vars: { thing: { of: ['hot cocoa', 'pair of mittens', 'sled ride', 'scarf'] }, p: { of: [2, 5, 10] }, n: [3, 9] },
     answer: 'n * p',
@@ -254,7 +254,7 @@ export default [
     hint: 'One lap is the perimeter of the rink. Find it first.',
     steps: ['One lap: {l} + {w} + {l} + {w} = {2 * (l + w)}', '{n} × {2 * (l + w)} = {n * 2 * (l + w)}'] },
 
-  { tier: 3, topic: 'Two-step stories: money', standard: '3.OA.D.8', unit: 'dollars',
+  { tier: 3, topic: 'Two-step stories: money', standard: '3.OA.D.8', unit: '$',
     ask: '{name} has ${m}. {name} buys {n} {thing} for ${p} each. How many dollars are left?',
     vars: { name: { of: ['Aisha', 'Bruno', 'Linh', 'Omar', 'Greta'] }, thing: { of: ['cups of cocoa', 'pairs of socks', 'trail maps', 'hand warmers'] },
       n: [2, 5], p: [2, 6], m: [20, 50, 10] },

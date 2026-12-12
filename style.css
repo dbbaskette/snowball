@@ -270,7 +270,7 @@ button[aria-busy=true]{cursor:progress;opacity:.72}
 .answer-box:focus-within{border-color:var(--hot);background:#ffffff18}
 #answer{flex:1;min-width:0;height:52px;border:0;background:transparent;color:#fff;font:700 28px BarlowCondensed,sans-serif;letter-spacing:1px;outline:0}
 #answer::placeholder{color:#ffffff40;font-weight:400}
-#unit{font:700 18px BarlowCondensed,sans-serif;color:#a9c2d2}
+#unit{font:700 18px BarlowCondensed,sans-serif;color:#a9c2d2}#unit.before{order:-1;font-size:24px;color:#fff}
 .pack-button{min-width:108px;border-radius:8px}
 #choices{display:flex;gap:8px;flex-wrap:wrap}
 #choices .answer{flex:1;min-width:80px;min-height:56px;font:700 26px BarlowCondensed,sans-serif;color:#fff;border:2px solid #a7c4d655;border-radius:8px;background:#ffffff10}

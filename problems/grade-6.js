@@ -26,11 +26,11 @@ export default [
     steps: ['{n} × {100 / n} = 100, so multiply top and bottom by {100 / n}.', '{k}/{n} = {k * 100 / n}/100', '{k * 100 / n}%'] },
 
   { tier: 1, topic: 'Multiplying decimals', standard: '6.NS.B.3',
-    ask: '{name} buys {n} {item} at the ski shop. Each one costs ${money(p / 10)}. What is the total cost in dollars?',
+    ask: '{name} buys {n} {item} at the ski shop. Each one costs ${money(p / 10)}. What is the total cost?',
     vars: { name: { of: ['Leila', 'Tomas', 'Aiyana', 'Omar', 'Sofia', 'Jin'] }, item: { of: ['hand warmers', 'trail maps', 'energy bars', 'hot pretzels'] },
       n: [2, 5], p: [12, 45] },
     where: 'p % 10 != 0',
-    answer: 'n * p / 10', unit: 'dollars',
+    answer: 'n * p / 10', unit: '$',
     hint: 'Think of the price in dimes and multiply by {n}. Then turn the dimes back into dollars.',
     steps: ['${money(p / 10)} is {p} dimes.', '{n} × {p} = {n * p} dimes', '{n * p} dimes = ${money(n * p / 10)}'] },
 
@@ -83,7 +83,7 @@ export default [
   { tier: 1, topic: 'Evaluating expressions', standard: '6.EE.A.2c',
     ask: 'Renting a sled for h hours costs {a}h + {b} dollars. What is the cost in dollars when h = {h}?',
     vars: { a: [3, 9], b: [2, 12], h: [2, 6] },
-    answer: 'a * h + b', unit: 'dollars',
+    answer: 'a * h + b', unit: '$',
     hint: 'Put {h} in place of h. Multiply first, then add.',
     steps: ['{a}h means {a} × h, and {a} × {h} = {a * h}', '{a * h} + {b} = {a * h + b}'] },
 
@@ -235,12 +235,12 @@ export default [
     steps: ['{a} + {b} = {a + b} parts in all', '{t} ÷ {a + b} = {k} people in each part', '{a} × {k} = {a * k} skiers'] },
 
   { tier: 3, topic: 'Percent off', standard: '6.RP.A.3c',
-    ask: 'A {item} costs ${p}. This week it is {d}% off. What is the sale price in dollars?',
+    ask: 'A {item} costs ${p}. This week it is {d}% off. What is the sale price?',
     vars: { item: { of: ['sled', 'snow jacket', 'helmet', 'pair of ski goggles'] }, d: { of: [10, 20, 25, 50] }, p: [20, 120, 20] },
     where: 'p - p * d / 100 != d',
-    answer: 'p - p * d / 100', unit: 'dollars',
+    answer: 'p - p * d / 100', unit: '$',
     hint: 'First find {d}% of {p}. Then take that amount off the price.',
-    steps: ['{d}% of {p} is {p * d / 100}', '{p} − {p * d / 100} = {p - p * d / 100}'] },
+    steps: ['{d}% of ${p} is ${p * d / 100}', '${p} − ${p * d / 100} = ${p - p * d / 100}'] },
 
   { tier: 3, topic: 'Comparing unit prices', standard: '6.RP.A.3b',
     ask: 'Shop A sells {n1} cocoa packets for ${money(n1 * h1 / 2)}. Shop B sells {n2} packets for ${money(n2 * h2 / 2)}. Which shop has the lower price per packet?',

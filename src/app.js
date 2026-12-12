@@ -1,6 +1,6 @@
 import { trails, Match, resultMedal, MAX_AMMO, snowballsFor, points } from './match.js';
 import { windSpeed } from './course.js';
-import { gradeName, spoken } from './questions.js';
+import { gradeName, spoken, answerLabel } from './questions.js';
 // Loaded up front so a page reload always refreshes every module together. Loading these on demand let a
 // browser pair a fresh page with a stale cached arena after a new release.
 import { Arena } from './arena.js';
@@ -268,12 +268,13 @@ function showQuiz(reason = '') {
   $('choices').classList.toggle('wordy', choice && options.some(o => o.length > 7));
   if (choice) {
     for (const option of options) {
-      const b = document.createElement('button'); b.className = 'answer'; b.type = 'button'; b.textContent = option;
+      const b = document.createElement('button'); b.className = 'answer'; b.type = 'button'; b.textContent = q.taps && q.unit === '$' ? '$' + option : option;
       if (!/[\w<>=]/.test(option)) b.classList.add('glyph');
       b.onclick = () => submit(option, b); $('choices').append(b);
     }
   }
   answerEl.value = ''; $('unit').textContent = q.unit || ''; $('unit').hidden = !q.unit;
+  $('unit').classList.toggle('before', q.unit === '$');   // a dollar sign goes in front of the answer
   quizEl.classList.remove('solved', 'reveal');
   focusAnswer();
   if (match.trail.reads) say(q.prompt);
@@ -288,11 +289,11 @@ function submit(text, button) {
     if (button) button.disabled = true;
     if (res.reveal) {
       quizEl.classList.add('reveal');
-      $('hint').textContent = 'Here is one way to solve it. The answer is ' + q.answer + (q.unit ? ' ' + q.unit : '') + '.';
+      $('hint').textContent = 'Here is one way to solve it. The answer is ' + answerLabel(q) + '.';
       $('steps').innerHTML = q.steps.map(s => '<li>' + s + '</li>').join(''); $('steps').hidden = false;
       $('next-problem').hidden = false; $('answer-form').hidden = true; $('keypad').hidden = true; $('choices').hidden = true;
       $('next-problem').focus({ preventScroll: true });
-      if (match.trail.reads) say('The answer is ' + q.answer + '.');
+      if (match.trail.reads) say('The answer is ' + answerLabel(q) + '.');
     } else {
       $('hint').textContent = 'Not quite. ' + q.hint;
       if (match.trail.reads) say($('hint').textContent);

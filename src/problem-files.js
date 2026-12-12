@@ -162,7 +162,10 @@ function build(entry, grade, index) {
     answer = v => {
       const x = e(v);
       if (typeof x !== 'number' || !Number.isFinite(x)) throw new Error('answer is not a number');
-      return { answer: String(clean(x)), value: clean(x), format: 'number' };
+      const value = clean(x);
+      // Money shows dollars and cents ("5.50") unless it is a whole number of dollars.
+      const cents = entry.unit === '$' && !Number.isInteger(value);
+      return { answer: cents ? value.toFixed(2) : String(value), value, format: 'number' };
     };
   } else if (entry.fraction !== undefined) {
     if (!Array.isArray(entry.fraction) || entry.fraction.length !== 2) throw new Error('"fraction" is [top, bottom]');

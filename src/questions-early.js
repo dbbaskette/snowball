@@ -530,7 +530,7 @@ const G3 = {
       if (r() < .5) {
         const n = ri(r, 2, 6), p = ri(r, 2, 8), paid = pick(r, [10, 20, 50].filter(t => t > n * p && t - n * p < 30));
         if (!paid) return null;
-        return { prompt: `You buy ${n} hot cocoas for $${p} each and pay with $${paid}. How many dollars of change do you get?`, ...num(paid - n * p), unit: 'dollars',
+        return { prompt: `You buy ${n} hot cocoas for $${p} each and pay with $${paid}. How many dollars of change do you get?`, ...num(paid - n * p), unit: '$',
           hint: 'Find the total cost first, then subtract it from what you paid.',
           steps: [`${n} × ${p} = ${n * p}`, `${paid} − ${n * p} = ${paid - n * p}`], data: { kind: 'change', n, p, paid } };
       }

@@ -180,6 +180,7 @@ const standalone = (text, tok) => new RegExp(`(^|[^\\d./])${esc(tok)}(?![\\d/]|\
 
 function isNice(q) {
   const a = q.answer;
+  if (q.format === 'number' && q.unit === '$') return /^\d+(\.\d\d)?$/.test(a);   // dollars, or dollars and cents
   if (q.format === 'number') return /^-?\d+(\.\d{1,3})?$/.test(a) && !/\.\d*0$/.test(a);
   let m = a.match(/^(-?\d+)\/(\d+)$/);
   if (m) return +m[2] > 1 && G(+m[1], +m[2]) === 1;
