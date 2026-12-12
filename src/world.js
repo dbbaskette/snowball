@@ -258,6 +258,10 @@ function addSparkle(material, { scale = 38, strength = 1.6, reach = 16 } = {}) {
 
 // ---------------------------------------------------------------- lighting presets
 const looks = {
+  0: { fog: '#e9dfcb', fogDensity: .014, sky: '#d6e2ee', ground: '#a39a8c', hemi: .86, sun: '#ffe6bd', sunI: 3.4, sunPos: [-7, 7, -9], tint: '#f7f0e2', snow: '#fffdf8', exposure: 1.0 },
+  1: { fog: '#e3cfe0', fogDensity: .016, sky: '#dcc6e4', ground: '#9388ad', hemi: .86, sun: '#ffd0c4', sunI: 3.3, sunPos: [-9, 5.5, -10], tint: '#f6e6ea', snow: '#fdf6fa', exposure: 1.0 },
+  2: { fog: '#d6e8ee', fogDensity: .013, sky: '#cfe6fb', ground: '#93aab8', hemi: .86, sun: '#fff4dc', sunI: 3.6, sunPos: [3.5, 13, -7], tint: '#f6f7f4', snow: '#fcfeff', exposure: .98 },
+  3: { fog: '#d6d9e1', fogDensity: .018, sky: '#cdd2de', ground: '#8f95a6', hemi: .95, sun: '#f3f1f6', sunI: 2.9, sunPos: [-9, 7, -10], tint: '#eef0f4', snow: '#fafbfe', exposure: 1.0 },
   4: { fog: '#d4e3f1', fogDensity: .016, sky: '#c9defa', ground: '#8aa0bd', hemi: .8, sun: '#fff0d8', sunI: 3.5, sunPos: [-6, 9, -9], tint: '#f4f1ea', snow: '#ffffff', exposure: .98 },
   5: { fog: '#d3e7f3', fogDensity: .014, sky: '#cfe6ff', ground: '#8ea8c4', hemi: .84, sun: '#fffaf1', sunI: 3.6, sunPos: [-3.5, 13, -7], tint: '#f5f8fb', snow: '#fbfdff', exposure: .98 },
   6: { fog: '#c6b3c8', fogDensity: .02, sky: '#a3a6d6', ground: '#5f5b80', hemi: .78, sun: '#ffb586', sunI: 3.7, sunPos: [-9, 5.2, -10], tint: '#f2d9d0', snow: '#f7ecf2', exposure: 1.0 }

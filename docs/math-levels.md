@@ -1,6 +1,6 @@
 # Math levels: audit and question bank
 
-The bank lives in `src/questions.js` (`makeQuestion(grade, tier, { rng, avoid })`), with tests in `test/questions.test.js`. This file covers grades 4–6 (CCSS), with three tiers per grade.
+The bank lives in `src/questions.js` (`makeQuestion(grade, tier, { rng, avoid })`), with tests in `test/questions.test.js`. The audit and the first tables cover grades 4–6 (CCSS), with three tiers per grade; kindergarten to grade 3 were added later and have [their own section](#kindergarten-to-grade-3).
 
 ## Audit of the previous bank (`src/math.js`)
 
@@ -158,6 +158,161 @@ Specific choices:
 | `g6-volume-frac` | Volume with fractional edges | 6.G.A.2 | A rectangular ice block measures 2 1/2 ft by 4 ft by 3/4 ft. What is its volume? → **7 1/2 ft³** |
 | `g6-distributive` | Equivalent expressions | 6.EE.A.3 | Simplify, then evaluate when x = 8: 2x + 2 + 3x − 3 → **39** |
 
+## Problem files
+
+The tables in this document list the generators written in code (`src/questions.js` and `src/questions-early.js`). Each grade also has a file of plain entries in `problems/` that anyone can edit without touching the code: a question with blanks, the ranges for its numbers, and a formula for the answer. `src/problem-files.js` turns each entry into a generator and adds it to the same grade and tier pool, so built-in and file problems come up side by side. File problems have ids ending in `-p` and their place in the file (`g2-p7`).
+
+- `problems/README.md` describes the entry format.
+- `npm run problems -- 3` prints sample questions for grade 3.
+- `test/problems.test.js` generates every entry 300 times and checks the same rules as the built-in bank (tidy answers, size limits, no hint that gives the answer away, a last step that shows the answer), plus that every sum written out in a question or step is true.
+- An entry that cannot be read is left out with a console warning and the rest of the bank keeps working.
+
+## Kindergarten to grade 3
+
+These four grades live in `src/questions-early.js` and follow the same rules as the bank above, with four differences for young players:
+
+- **Kindergarten is grade 0.** Its standards start with `K.` and its generator ids with `gk-`.
+- **Pictures.** Counting, first addition and array problems carry an `art` string: rows of pictures, spaced in fives and wrapped at ten, that the quiz shows under the prompt.
+- **Tap to answer.** In the kindergarten and grade 1 arenas a whole-number answer is picked from four buttons (`tapChoices`): the answer and three near misses, in counting order. Grades 2 and 3 type on the keypad like the older grades.
+- **Read aloud.** Kindergarten and grade 1 problems and hints are spoken with the browser's speech voice; grades 2 and 3 have a Read it button. `spoken(text)` turns signs into words ("3 + 2 = ?" is read as "3 plus 2 equals what number").
+
+Kindergarten prompts stay under 60 characters and answers stay within 20, apart from counting by tens to 100.
+
+### Kindergarten
+
+**Tier 1 — first skills**
+
+| Generator id | Topic | CCSS | Example (seed 2026) → answer |
+|---|---|---|---|
+| `gk-count` | Counting | K.CC.B.5 | How many trees? 🌲🌲🌲🌲🌲 🌲🌲🌲 → **8** |
+| `gk-next` | Counting on | K.CC.A.2 | What comes next? 2, 3, 4, ? → **5** |
+| `gk-add-5` | Adding within 5 | K.OA.A.5 | 3 + 2 = ? 🌲🌲🌲  +  🌲🌲 → **5** |
+| `gk-sub-5` | Subtracting within 5 | K.OA.A.5 | 2 − 1 = ? → **1** |
+| `gk-bigger` | Comparing numbers | K.CC.C.7 | Which number is smaller? → **4** |
+| `gk-shape` | Naming shapes | K.G.A.2 | Which shape is the circle? → **●** |
+
+**Tier 2 — bigger numbers**
+
+| Generator id | Topic | CCSS | Example (seed 2026) → answer |
+|---|---|---|---|
+| `gk-add-10` | Adding within 10 | K.OA.A.2 | 8 + 2 = ? 🌲🌲🌲🌲🌲🌲🌲🌲  +  🌲🌲 → **10** |
+| `gk-sub-10` | Subtracting within 10 | K.OA.A.2 | 8 − 3 = ? → **5** |
+| `gk-make-10` | Making ten | K.OA.A.4 | 8 + ? = 10 → **2** |
+| `gk-count-20` | Counting to 20 | K.CC.B.5 | How many stars? ⭐⭐⭐⭐⭐ ⭐⭐⭐⭐⭐ / ⭐ → **11** |
+| `gk-before-after` | Number order | K.CC.A.2 | What number comes just before 8? → **7** |
+| `gk-story` | Story problems within 10 | K.OA.A.2 | There are 8 trees. 5 go away. How many are left? → **3** |
+
+**Tier 3 — reasoning**
+
+| Generator id | Topic | CCSS | Example (seed 2026) → answer |
+|---|---|---|---|
+| `gk-teen` | Teen numbers | K.NBT.A.1 | 11 = 10 + ? → **1** |
+| `gk-count-on` | Counting to 20 | K.CC.A.2 | What comes next? 17, 18, 19, ? → **20** |
+| `gk-tens` | Counting by tens | K.CC.A.1 | Count by tens: 20, 30, 40, ? → **50** |
+| `gk-break` | Breaking numbers apart | K.OA.A.3 | 6 = 5 + ? → **1** |
+| `gk-more-group` | Comparing groups | K.CC.C.6 | Which group has fewer? 🧤🧤🧤🧤🧤 🧤🧤 / ⛄⛄⛄⛄⛄ ⛄⛄⛄⛄ → **🧤** |
+
+### Grade 1
+
+**Tier 1 — first skills**
+
+| Generator id | Topic | CCSS | Example (seed 2026) → answer |
+|---|---|---|---|
+| `g1-add-facts` | Addition facts | 1.OA.C.6 | 4 + 2 = ? → **6** |
+| `g1-sub-facts` | Subtraction facts | 1.OA.C.6 | 12 − 3 = ? → **9** |
+| `g1-missing` | Missing numbers | 1.OA.D.8 | ? + 5 = 8 → **3** |
+| `g1-tens-ones` | Tens and ones | 1.NBT.B.2 | Which digit is in the ones place of 90? → **0** |
+| `g1-compare` | Comparing numbers | 1.NBT.B.3 | Which sign makes it true? 89 ☐ 98 → **<** |
+| `g1-count-120` | Counting to 120 | 1.NBT.A.1 | What comes next? 69, 70, 71, ? → **72** |
+
+**Tier 2 — bigger numbers**
+
+| Generator id | Topic | CCSS | Example (seed 2026) → answer |
+|---|---|---|---|
+| `g1-add-20` | Adding within 20 | 1.OA.C.6 | 9 + 9 = ? → **18** |
+| `g1-sub-20` | Subtracting within 20 | 1.OA.C.6 | 11 − 9 = ? → **2** |
+| `g1-ten-more` | Ten more, ten less | 1.NBT.C.5 | What is 10 more than 48? → **58** |
+| `g1-add-tens` | Adding tens | 1.NBT.C.4 | 25 + 30 = ? → **55** |
+| `g1-story` | Story problems within 20 | 1.OA.A.1 | You make 12 snowballs. You throw 3. How many are left? → **9** |
+| `g1-three` | Adding three numbers | 1.OA.A.2 | 1 + 8 + 9 = ? → **18** |
+
+**Tier 3 — reasoning**
+
+| Generator id | Topic | CCSS | Example (seed 2026) → answer |
+|---|---|---|---|
+| `g1-missing-20` | Missing numbers | 1.OA.D.8 | 12 − ? = 5 → **7** |
+| `g1-sub-tens` | Subtracting tens | 1.NBT.C.6 | 30 − 20 = ? → **10** |
+| `g1-true-false` | The equal sign | 1.OA.D.7 | True or false? 7 + 6 = 5 + 8 → **true** |
+| `g1-add-regroup` | Adding within 100 | 1.NBT.C.4 | 26 + 9 = ? → **35** |
+| `g1-data` | Reading data | 1.MD.C.4 | Votes: snowshoes 5, sleds 3, skis 2. How many votes in all? → **10** |
+
+### Grade 2
+
+**Tier 1 — first skills**
+
+| Generator id | Topic | CCSS | Example (seed 2026) → answer |
+|---|---|---|---|
+| `g2-add-100` | Adding within 100 | 2.NBT.B.5 | 17 + 71 = ? → **88** |
+| `g2-sub-100` | Subtracting within 100 | 2.NBT.B.5 | 44 − 31 = ? → **13** |
+| `g2-skip` | Skip counting | 2.NBT.A.2 | Skip count by 5s: 60, 65, 70, ? → **75** |
+| `g2-odd-even` | Odd and even | 2.OA.C.3 | Is 20 odd or even? → **even** |
+| `g2-place` | Hundreds, tens and ones | 2.NBT.A.1 | 4 hundreds, 6 tens and 7 ones = ? → **467** |
+| `g2-ten-hundred` | Adding and subtracting 10 or 100 | 2.NBT.B.8 | 441 − 10 = ? → **431** |
+
+**Tier 2 — bigger numbers**
+
+| Generator id | Topic | CCSS | Example (seed 2026) → answer |
+|---|---|---|---|
+| `g2-add-regroup` | Adding with regrouping | 2.NBT.B.5 | 18 + 29 = ? → **47** |
+| `g2-sub-regroup` | Subtracting with regrouping | 2.NBT.B.5 | 42 − 17 = ? → **25** |
+| `g2-array` | Rows and columns | 2.OA.C.4 | 4 rows of 4 trees. How many in all? 🌲🌲🌲🌲 / 🌲🌲🌲🌲 / 🌲🌲🌲🌲 / 🌲🌲🌲🌲 → **16** |
+| `g2-money` | Counting coins | 2.MD.C.8 | You have 3 dimes, 1 nickel and 2 pennies. How many cents is that? → **37 ¢** |
+| `g2-compare` | Comparing three-digit numbers | 2.NBT.A.4 | Which sign makes it true? 991 ☐ 379 → **>** |
+| `g2-story` | Story problems within 100 | 2.OA.A.1 | There are 46 sleds on the hill. 26 slide away. How many are left? → **20** |
+
+**Tier 3 — reasoning**
+
+| Generator id | Topic | CCSS | Example (seed 2026) → answer |
+|---|---|---|---|
+| `g2-add-1000` | Adding within 1,000 | 2.NBT.B.7 | 515 + 154 = ? → **669** |
+| `g2-sub-1000` | Subtracting within 1,000 | 2.NBT.B.7 | 503 − 141 = ? → **362** |
+| `g2-two-step` | Two-step story problems | 2.OA.A.1 | 18 kids are on the sled hill. 8 more come. Then 6 go home. How many kids are on the hill now? → **20** |
+| `g2-four-addends` | Adding four numbers | 2.NBT.B.6 | 10 + 25 + 10 + 20 = ? → **65** |
+| `g2-length` | Adding and subtracting lengths | 2.MD.B.5 | A red sled is 62 cm long. A blue sled is 34 cm long. How much longer is the red sled? → **28 cm** |
+
+### Grade 3
+
+**Tier 1 — first skills**
+
+| Generator id | Topic | CCSS | Example (seed 2026) → answer |
+|---|---|---|---|
+| `g3-mult-easy` | Multiplication facts | 3.OA.C.7 | 10 × 5 = ? → **50** |
+| `g3-div-easy` | Division facts | 3.OA.C.7 | 45 ÷ 5 = ? → **9** |
+| `g3-round` | Rounding | 3.NBT.A.1 | Round 375 to the nearest hundred. → **400** |
+| `g3-add-sub-1000` | Adding and subtracting within 1,000 | 3.NBT.A.2 | 749 − 150 = ? → **599** |
+| `g3-mult-10` | Multiplying by tens | 3.NBT.A.3 | 6 × 20 = ? → **120** |
+
+**Tier 2 — bigger numbers**
+
+| Generator id | Topic | CCSS | Example (seed 2026) → answer |
+|---|---|---|---|
+| `g3-mult-hard` | Multiplication facts | 3.OA.C.7 | 8 × 8 = ? → **64** |
+| `g3-unknown-factor` | Unknown factors | 3.OA.A.4 | ? ÷ 7 = 7 → **49** |
+| `g3-fraction` | Naming fractions | 3.NF.A.1 | A waffle is cut into 3 equal pieces. You eat 2. What fraction of the waffle did you eat? → **2/3** |
+| `g3-area-perim` | Area and perimeter | 3.MD.C.7 | A rectangle is 9 units long and 5 units wide. What is its area? → **45 square units** |
+| `g3-groups` | Equal groups | 3.OA.A.3 | 54 mittens are shared equally among 9 kids. How many mittens does each kid get? → **6** |
+| `g3-compare-frac` | Comparing fractions | 3.NF.A.3.d | Which sign makes it true? 1/3 ☐ 1/6 → **>** |
+
+**Tier 3 — reasoning**
+
+| Generator id | Topic | CCSS | Example (seed 2026) → answer |
+|---|---|---|---|
+| `g3-two-step` | Two-step problems | 3.OA.D.8 | Your team has 21 snowballs. You pack 2 more boxes of 7. How many snowballs does the team have now? → **35** |
+| `g3-equiv-frac` | Equivalent fractions | 3.NF.A.3.b | 1/4 = ?/8 → **2** |
+| `g3-elapsed` | Elapsed time | 3.MD.A.1 | Sled practice starts at 1:25 and ends at 1:45. How many minutes long is it? → **20 minutes** |
+| `g3-perim-missing` | Perimeter | 3.MD.D.8 | A rectangle has a perimeter of 30 units. It is 9 units long. How wide is it? → **6 units** |
+| `g3-pattern` | Number patterns | 3.OA.D.9 | The rule is add 9. The pattern begins 5, 14, 23, … What number comes next? → **32** |
+
 ## How answers are checked
 
 - `parseAnswer(text)` accepts several typed forms:
@@ -168,7 +323,7 @@ Specific choices:
   It returns `null` for empty input, garbage, `3//4`, `1.2.3` and zero denominators.
 - `checkAnswer(q, text)` handles the two formats differently:
   - For `number` and `fraction` questions, the parsed value must equal `q.value` within 1e-9. Any equivalent form is therefore correct: `3/4`, `6/8`, `0.75` and `.75` all match `3/4`, and `1 1/2`, `3/2` and `1.5` all match each other.
-  - `choice` questions (`>`/`<`/`=`, prime/composite) need an exact match after trimming.
+  - `choice` questions (`>`/`<`/`=`, prime/composite, odd/even, a shape or a picture) need an exact match after trimming.
 - The canonical `answer` string has a fixed form:
   - fraction answers are in simplest form: improper for bare arithmetic, mixed numbers for mixed-number contexts;
   - decimal answers terminate with at most 3 places, and generators never produce a repeating decimal.

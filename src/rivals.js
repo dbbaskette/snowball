@@ -7,21 +7,26 @@ const between = (rng, [a, b]) => a + (b - a) * rng();
 // Each round the rivals come back sharper: shorter windups, less time between throws, better aim,
 // and (from round two) a chance that a second rival throws right behind the first.
 export function rivalRules(grade, round = 1) {
-  const g = Math.max(0, Math.min(2, grade - 4)), k = Math.max(0, Math.min(2, round - 1));
-  const pace = [[1, .9, .8], [1, .86, .74], [1, .86, .72]][g][k];
+  // One column per grade, kindergarten (0) to grade 6. The youngest arenas give long warnings, slow snowballs,
+  // wild aim and rivals that linger in the open and go down in one hit.
+  const g = Math.max(0, Math.min(6, Math.round(grade))), k = Math.max(0, Math.min(2, round - 1));
+  const pace = [[1, .95, .9], [1, .94, .88], [1, .93, .86], [1, .92, .83], [1, .9, .8], [1, .86, .74], [1, .86, .72]][g][k];
   return {
     round: k + 1,
-    hp: [[2, 2, 2], [2, 2, 3], [2, 3, 3]][g][k],
-    windup: [1.25, 1.05, .9][g] * [1, .95, .9][k],          // seconds of visible warning before release
-    flight: [.8, .72, .64][g],             // seconds for a rival snowball to reach you
-    gap: [[3.2, 4.8], [2.6, 3.9], [2.35, 3.55]][g].map(s => s * pace), // seconds between throws, before knockouts speed it up
-    volley: [[0, 0, .2], [0, .15, .3], [0, .2, .4]][g][k], // chance a second rival follows straight after a throw
-    strafe: [.2, .32, .45][g] + .1 * k,    // chance a rival steps out from the wall to throw
-    peek: [.4, .45, .5][g],
-    rebuild: [4.6, 3.6, 2.8][g],           // seconds hidden before patching a block
-    aimError: [.34, .24, .18][g] * [1, .9, .8][k], // meters of random aim error
-    duckAware: [.25, .45, .65][g],         // chance to aim low at your wall when you are ducking
-    grace: k ? 2.4 : [4.5, 4, 3.5][g]
+    hp: [[1, 1, 1], [1, 1, 2], [1, 2, 2], [2, 2, 2], [2, 2, 2], [2, 2, 3], [2, 3, 3]][g][k],
+    windup: [2, 1.8, 1.6, 1.42, 1.25, 1.05, .9][g] * [1, .95, .9][k],          // seconds of visible warning before release
+    flight: [1.15, 1.05, .96, .88, .8, .72, .64][g],             // seconds for a rival snowball to reach you
+    gap: [[7, 10], [6.2, 9], [5.4, 7.8], [4.5, 6.6], [3.2, 4.8], [2.6, 3.9], [2.35, 3.55]][g].map(s => s * pace), // seconds between throws, before knockouts speed it up
+    volley: [[0, 0, 0], [0, 0, 0], [0, 0, .05], [0, 0, .1], [0, 0, .2], [0, .15, .3], [0, .2, .4]][g][k], // chance a second rival follows straight after a throw
+    strafe: [.04, .08, .12, .16, .2, .32, .45][g] + [.04, .05, .07, .08, .1, .1, .1][g] * k,    // chance a rival steps out from the wall to throw
+    peek: [.7, .64, .56, .48, .4, .45, .5][g],
+    linger: [2.4, 1.9, 1.5, .9, 0, 0, 0][g],  // extra seconds a peeking rival stays in view, long enough for a small child to aim
+    rebuild: [9, 7.5, 6.2, 5.4, 4.6, 3.6, 2.8][g],           // seconds hidden before patching a block
+    // Meters of random aim error. A throw lands within about .4 m to hit a player who stands still, so the
+    // youngest rivals miss most of the time and grade 4 and up are on target unless you duck or move.
+    aimError: [2.2, 1.8, 1.45, 1, .34, .24, .18][g] * [1, .9, .8][k],
+    duckAware: [0, .04, .1, .18, .25, .45, .65][g],         // chance to aim low at your wall when you are ducking
+    grace: k ? [4, 3.6, 3.2, 2.8, 2.4, 2.4, 2.4][g] : [7, 6.2, 5.5, 5, 4.5, 4, 3.5][g]
   };
 }
 
@@ -72,7 +77,7 @@ export class Rival {
       case 'hide':
         this.hidden += dt;
         if (this.timer <= 0) {
-          if (this.rng() < r.peek) this.set('peek', .65 + this.rng() * .7);
+          if (this.rng() < r.peek) this.set('peek', .65 + this.rng() * .7 + (r.linger || 0));
           else this.set('hide', .8 + this.rng() * 1.6);
         }
         break;

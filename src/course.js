@@ -37,7 +37,8 @@ export function apex(shot) {
 }
 
 export function crosswind(time, grade) {
-  const strength = [.26, .55, .82][grade - 4] ?? .5;
+  // No wind at all for kindergarten and grade 1, then a little more with every grade.
+  const strength = [0, 0, .1, .18, .26, .55, .82][grade] ?? .5;
   return strength * (Math.sin(time * .23 + .8) * .78 + Math.sin(time * .61 - 1) * .32 + Math.sin(time * 1.7) * .06);
 }
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#173f35">
-  <meta name="description" content="A first-person snowball fight for grades 4–6. Solve on-grade math to pack snow, break snow walls, and outplay three rivals on three alpine courses.">
+  <meta name="description" content="A first-person snowball fight for kindergarten to grade 6. Solve on-grade math to pack snow, break snow walls, and outplay three rivals on seven alpine courses.">
   <title>Snowball Showdown · Frostpeak Arcade</title>
   <link rel="icon" href="assets/crest.svg" type="image/svg+xml">
   <link rel="preload" href="assets/alpine-circuit.webp" as="image">
@@ -51,7 +51,15 @@
     </div>
   </section>
   <section id="arenas" aria-labelledby="arena-title">
-    <div class="section-heading"><h2 id="arena-title"><svg class="icon sign"><use href="#i-sign"/></svg>Choose your arena</h2><span class="grade-range"><svg class="icon"><use href="#i-map"/></svg> Grades 4–6</span></div>
+    <div class="section-heading"><h2 id="arena-title"><svg class="icon sign"><use href="#i-sign"/></svg>Choose your arena</h2><span class="grade-range"><svg class="icon"><use href="#i-map"/></svg> Kindergarten to grade 6</span></div>
+    <h3 class="trail-group">Little slopes <small>Kindergarten to grade 3 · slower rivals and help with aiming</small></h3>
+    <div class="trails four">
+      <button class="trail cabin" data-grade="0"><span class="postcard"><img src="assets/course-0.webp" alt=""><span class="grade-tag"><i></i>KINDERGARTEN</span><span class="course-info">Read aloud · Tap answers</span></span><span class="trail-body"><span class="trail-name">Cocoa Cabin</span><span class="topics">Counting, comparing &amp; adding within 10</span><span class="enter"><svg class="icon"><use href="#i-arrow"/></svg></span></span></button>
+      <button class="trail dawn" data-grade="1"><span class="postcard"><img src="assets/course-1.webp" alt=""><span class="grade-tag"><i></i>GRADE 1</span><span class="course-info">Read aloud · Tap answers</span></span><span class="trail-body"><span class="trail-name">Sunrise Hill</span><span class="topics">Adding &amp; subtracting within 20, tens &amp; ones</span><span class="enter"><svg class="icon"><use href="#i-arrow"/></svg></span></span></button>
+      <button class="trail pond" data-grade="2"><span class="postcard"><img src="assets/course-2.webp" alt=""><span class="grade-tag"><i></i>GRADE 2</span><span class="course-info">3 rounds · 3 rivals · Gentle breeze</span></span><span class="trail-body"><span class="trail-name">Frosty Pond</span><span class="topics">Adding &amp; subtracting within 100, coins &amp; place value</span><span class="enter"><svg class="icon"><use href="#i-arrow"/></svg></span></span></button>
+      <button class="trail silver" data-grade="3"><span class="postcard"><img src="assets/course-3.webp" alt=""><span class="grade-tag"><i></i>GRADE 3</span><span class="course-info">3 rounds · 3 rivals · Light breeze</span></span><span class="trail-body"><span class="trail-name">Silver Slopes</span><span class="topics">Multiplication, division, fractions &amp; area</span><span class="enter"><svg class="icon"><use href="#i-arrow"/></svg></span></span></button>
+    </div>
+    <h3 class="trail-group">Big peaks <small>Grades 4 to 6</small></h3>
     <div class="trails">
       <button class="trail pine" data-grade="4"><span class="postcard"><img src="assets/course-4.webp" alt=""><span class="grade-tag"><i></i>GRADE 4</span><span class="course-info">3 rounds · 3 rivals · Light wind</span></span><span class="trail-body"><span class="trail-name">Timberline Pass</span><span class="topics">Multi-digit operations, fractions &amp; measurement</span><span class="enter"><svg class="icon"><use href="#i-arrow"/></svg></span></span></button>
       <button class="trail lake" data-grade="5"><span class="postcard"><img src="assets/course-5.webp" alt=""><span class="grade-tag"><i></i>GRADE 5</span><span class="course-info">3 rounds · 3 rivals · Shifting wind</span></span><span class="trail-body"><span class="trail-name">Glacier Lake</span><span class="topics">Decimals, fraction operations &amp; volume</span><span class="enter"><svg class="icon"><use href="#i-arrow"/></svg></span></span></button>
@@ -89,10 +97,12 @@
     <div class="quiz-top">
       <div class="quiz-title"><small><span id="quiz-standard"></span> · <span id="quiz-topic"></span></small><h3 id="quiz-title">Pack snow</h3></div>
       <div class="challenge-flag" id="challenge-flag" hidden>Yeti challenge</div>
+      <button type="button" class="read-button" id="read-aloud" hidden aria-label="Read the problem aloud"><svg class="icon"><use href="#i-volume"/></svg><span>Read it</span></button>
       <div class="tier" id="tier"></div>
     </div>
     <p class="quiz-intro" id="quiz-reason"></p>
     <div id="question" tabindex="-1"></div>
+    <div id="quiz-art" aria-hidden="true" hidden></div>
     <form id="answer-form" autocomplete="off"><label class="answer-box"><span class="sr-only">Your answer</span><input id="answer" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="Answer"><span id="unit" hidden></span></label><button type="submit" class="action pack-button">Pack it</button></form>
     <div id="choices" hidden></div>
     <div id="keypad">

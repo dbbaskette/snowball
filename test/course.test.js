@@ -46,6 +46,8 @@ test('Wind bends lobs far more than fastballs and is stronger on higher courses'
   assert.ok(drift(1) > standing.rx, 'a strong-wind lob misses unless the player aims off');
   const peak = g => Math.max(...Array.from({ length: 400 }, (_, i) => Math.abs(crosswind(i * .1, g))));
   assert.ok(peak(4) < peak(5) && peak(5) < peak(6));
+  assert.equal(peak(0), 0); assert.equal(peak(1), 0);
+  assert.ok(peak(2) > 0 && peak(2) < peak(3) && peak(3) < peak(4));
   assert.ok(windSpeed(peak(6)) <= 35);
 });
 test('A throw that misses everything lands on the snow', () => {
@@ -86,8 +88,8 @@ test('Rebuilding heals cracks first, then restacks, and repair restores everythi
 
 function seeded(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
 test('Every rival throw is announced by a full windup, one rival at a time', () => {
-  for (let grade = 4; grade <= 6; grade++) {
-    const squad = new Squad(grade, 3, seeded(grade * 91)), rules = rivalRules(grade);
+  for (let grade = 0; grade <= 6; grade++) {
+    const squad = new Squad(grade, 3, seeded(grade * 91 + 7)), rules = rivalRules(grade);
     const windupAt = new Map(); let throws = 0, t = 0;
     for (let i = 0; i < 60 * 90; i++) {
       t += 1 / 60;
@@ -100,7 +102,7 @@ test('Every rival throw is announced by a full windup, one rival at a time', () 
       }
       assert.ok(squad.rivals.filter(r => r.winding).length <= 1);
     }
-    assert.ok(throws >= 12 && throws <= 50, 'grade ' + grade + ' threw ' + throws + ' times in 90 s');
+    assert.ok(throws >= (grade < 4 ? 5 : 12) && throws <= 50, 'grade ' + grade + ' threw ' + throws + ' times in 90 s');
   }
 });
 test('Higher courses give less warning and throw more often', () => {
@@ -108,6 +110,16 @@ test('Higher courses give less warning and throw more often', () => {
   assert.ok(a.windup > b.windup && b.windup > c.windup);
   assert.ok(a.gap[0] > b.gap[0] && b.gap[0] > c.gap[0]);
   assert.ok(a.aimError > c.aimError);
+  // Kindergarten to grade 6: every step up is a little quicker and a little more accurate.
+  for (let grade = 1; grade <= 6; grade++) for (const round of [1, 2, 3]) {
+    const easy = rivalRules(grade - 1, round), hard = rivalRules(grade, round);
+    assert.ok(easy.windup > hard.windup && easy.flight > hard.flight && easy.gap[0] > hard.gap[0], 'grade ' + grade);
+    assert.ok(easy.aimError > hard.aimError && easy.hp <= hard.hp && easy.rebuild > hard.rebuild && easy.duckAware <= hard.duckAware, 'grade ' + grade);
+  }
+  // The youngest rivals go down in one hit, never throw in volleys and linger in the open.
+  assert.deepEqual([1, 2, 3].map(round => rivalRules(0, round).hp), [1, 1, 1]);
+  assert.ok([0, 1].every(grade => [1, 2, 3].every(round => rivalRules(grade, round).volley === 0)));
+  assert.ok(rivalRules(0).linger > rivalRules(3).linger && rivalRules(4).linger === 0);
 });
 test('Tagging a rival mid-windup is a counter that cancels the throw', () => {
   const squad = new Squad(5, 3, seeded(5)), r = squad.rivals[0];
@@ -138,12 +150,12 @@ test('Flattening a wall removes every block and it can be rebuilt', () => {
   assert.ok(fort.restoreOne()); assert.equal(fort.blocks().length, 1);
 });
 test('Each round the rivals come back sharper, and later rounds can throw in volleys', () => {
-  for (const grade of [4, 5, 6]) {
+  for (const grade of [0, 1, 2, 3, 4, 5, 6]) {
     const [a, b, c] = [1, 2, 3].map(round => rivalRules(grade, round));
     assert.ok(a.windup > b.windup && b.windup > c.windup);
     assert.ok(a.gap[0] > b.gap[0] && b.gap[0] > c.gap[0]);
     assert.ok(a.aimError > b.aimError && b.aimError > c.aimError);
-    assert.ok(c.hp >= a.hp); assert.equal(a.volley, 0); assert.ok(c.volley > b.volley);
+    assert.ok(c.hp >= a.hp); assert.equal(a.volley, 0); assert.ok(grade < 4 ? c.volley >= b.volley : c.volley > b.volley);
     assert.ok(c.windup >= .7, 'still time to react');
   }
   // Round one never has two rivals winding up together; the final round sometimes does.
