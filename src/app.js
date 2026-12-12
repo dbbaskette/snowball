@@ -1,5 +1,6 @@
 import { trails, Match, resultMedal, MAX_AMMO, snowballsFor, points } from './match.js';
 import { windSpeed } from './course.js';
+import { gradeName, spoken } from './questions.js';
 // Loaded up front so a page reload always refreshes every module together. Loading these on demand let a
 // browser pair a fresh page with a stale cached arena after a new release.
 import { Arena } from './arena.js';
@@ -86,7 +87,7 @@ function startAmbience() {
 function stopAmbience() { try { ambience?.src.stop(); } catch {} ambience = null; }
 // The theme song, "December Fortress". Browsers only allow music after a tap or key press, so it starts on
 // the first one. It plays full in the lobby and drops back on the court, and further while you solve.
-function musicLevel() { return !sound || !music ? 0 : $('game').hidden ? .55 : paused ? .14 : !quizEl.hidden ? .2 : .34; }
+function musicLevel() { return !sound || !music ? 0 : $('game').hidden ? .55 : paused ? .14 : !quizEl.hidden ? (speaking ? .06 : .2) : .34; }
 function startMusic() {
   if (!sound || !music) return;
   if (!tune) {
@@ -120,6 +121,23 @@ function toggleMusic() {
   if (music) startMusic();
 }
 $('sound').onclick = $('game-sound').onclick = toggleSound; $('music').onclick = toggleMusic; soundUI();
+
+// ------------------------------------------------------------------ reading aloud
+// Kindergarten and grade 1 hear every problem and hint. Up to grade 3 the Read it button says it again.
+const canSpeak = 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function';
+let speaking = false;
+function say(text, asked = false) {
+  if (!canSpeak || !text || (!sound && !asked)) return;
+  try {
+    speechSynthesis.cancel();
+    const words = new SpeechSynthesisUtterance(spoken(text));
+    words.lang = 'en-US'; words.rate = .88; words.pitch = 1.05;
+    words.onstart = () => { speaking = true; }; words.onend = words.onerror = () => { speaking = false; };
+    speechSynthesis.speak(words);
+  } catch {}
+}
+function hush() { speaking = false; try { if (canSpeak) speechSynthesis.cancel(); } catch {} }
+$('read-aloud').onclick = () => { if (match?.question) say([match.question.prompt, $('hint').textContent].filter(Boolean).join('. '), true); };
 
 // ------------------------------------------------------------------ lobby
 function badges() {
@@ -232,6 +250,9 @@ function showQuiz(reason = '') {
     ? (match.attempts === 0 ? 'A tougher one. Get it on the first try and the yeti smashes up to three rival walls and sends you their snow.' : 'The yeti dozed off, but the snowballs are still yours. It will give you another chance soon.')
     : reason || (match.solved ? 'Solve to pack more snow. The court is paused.' : 'Solve to pack your first snowballs. The court is paused while you work.');
   $('question').textContent = q.prompt;
+  $('quiz-art').textContent = q.art || ''; $('quiz-art').hidden = !q.art;
+  quizEl.classList.toggle('young', !!match.trail.tap);
+  $('read-aloud').hidden = !canSpeak || match.trail.grade > 3;
   $('question').classList.toggle('word-problem', q.prompt.length > 34);
   const reward = snowballsFor(q.tier) - match.attempts;
   $('quiz-reward').innerHTML = '<b>+' + Math.max(1, reward) + '</b> snowballs' + (match.attempts === 0 && q.tier === 3 ? ' + <b class="ice-word">ice ball</b>' : '') + (q.challenge && match.attempts === 0 ? ' + <b class="yeti-word">the yeti</b>' : ' · wall repaired');
@@ -239,18 +260,23 @@ function showQuiz(reason = '') {
   $('next-problem').hidden = true;
   $('leave-sideline').hidden = match.ammo < 1;
   $('streak').textContent = match.mathStreak > 1 ? match.mathStreak + ' in a row' : '';
-  const choice = q.format === 'choice';
+  // Choice questions, and whole-number answers in a tap arena, are answered with buttons.
+  const options = q.format === 'choice' ? q.options : q.taps, choice = !!options;
   $('answer-form').hidden = choice; $('keypad').hidden = choice;
   $('choices').hidden = !choice; $('choices').replaceChildren();
+  // Answers written in words need smaller type and wider buttons than numbers and signs.
+  $('choices').classList.toggle('wordy', choice && options.some(o => o.length > 7));
   if (choice) {
-    for (const option of q.options) {
+    for (const option of options) {
       const b = document.createElement('button'); b.className = 'answer'; b.type = 'button'; b.textContent = option;
+      if (!/[\w<>=]/.test(option)) b.classList.add('glyph');
       b.onclick = () => submit(option, b); $('choices').append(b);
     }
   }
   answerEl.value = ''; $('unit').textContent = q.unit || ''; $('unit').hidden = !q.unit;
   quizEl.classList.remove('solved', 'reveal');
   focusAnswer();
+  if (match.trail.reads) say(q.prompt);
 }
 function submit(text, button) {
   if (!match || match.phase !== 'math' || paused || !String(text).trim()) return;
@@ -266,8 +292,10 @@ function submit(text, button) {
       $('steps').innerHTML = q.steps.map(s => '<li>' + s + '</li>').join(''); $('steps').hidden = false;
       $('next-problem').hidden = false; $('answer-form').hidden = true; $('keypad').hidden = true; $('choices').hidden = true;
       $('next-problem').focus({ preventScroll: true });
+      if (match.trail.reads) say('The answer is ' + q.answer + '.');
     } else {
       $('hint').textContent = 'Not quite. ' + q.hint;
+      if (match.trail.reads) say($('hint').textContent);
       if (q.challenge) $('quiz-reason').textContent = 'The yeti dozed off, but the snowballs are still yours. It will give you another chance soon.';
       answerEl.select?.();
       const reward = snowballsFor(q.tier) - match.attempts;
@@ -294,7 +322,7 @@ function submit(text, button) {
   hud();
 }
 function closeQuiz() {
-  quizEl.hidden = true; $('game').classList.remove('packing');
+  quizEl.hidden = true; $('game').classList.remove('packing'); hush();
   arena?.resupply();
 }
 $('answer-form').onsubmit = e => { e.preventDefault(); submit(answerEl.value); };
@@ -432,7 +460,8 @@ async function start(grade) {
     match = new Match(trails.find(t => t.grade === grade));
     $('lobby').hidden = true; $('game').hidden = false; document.body.classList.add('in-game');
     $('controls').hidden = false;
-    $('game-grade').textContent = 'GRADE ' + grade; $('game-name').textContent = match.trail.name;
+    $('game-grade').textContent = gradeName(grade).toUpperCase(); $('game-name').textContent = match.trail.name;
+    $('wind').hidden = grade < 2; write('grade', grade);
     $('game').classList.remove('hurt');
     arena = new Arena($('scene'), $('overlay'), match.trail, events(), art);
     hud(); chirp('click'); startAmbience();
@@ -446,17 +475,22 @@ async function start(grade) {
 }
 function lobby() {
   if (dialog.open) dialog.close();
-  arena?.dispose(); arena = null; match = null; paused = false; finishing = 0; stopAmbience();
+  arena?.dispose(); arena = null; match = null; paused = false; finishing = 0; stopAmbience(); hush();
   $('game').hidden = true; $('lobby').hidden = false; document.body.classList.remove('in-game');
   (lastLauncher || $('quick-play')).focus({ preventScroll: true });
 }
 function pause() {
   if (!match || match.phase === 'done' || paused || finishing) return;
-  paused = true; arena.paused = true; arena.setDuck(false);
+  paused = true; arena.paused = true; arena.setDuck(false); hush();
   modal('Time out', '<p>Your match at ' + match.trail.name + ' is paused.</p>', 'pause', [['Resume', 'action', closeDialog], ['Match guide', 'secondary', guide], ['Leave arena', 'secondary', lobby]]);
 }
 $('pause').onclick = pause;
-$('quick-play').onclick = () => start(4);
+// Play now goes back to the arena played last, or grade 4 the first time.
+$('quick-play').onclick = () => {
+  let grade = 4;
+  try { const last = localStorage.getItem('frostpeak.grade'); if (last !== null && trails.some(t => t.grade === Number(last))) grade = Number(last); } catch {}
+  start(grade);
+};
 for (const b of document.querySelectorAll('.trail')) b.onclick = () => start(Number(b.dataset.grade));
 document.addEventListener('visibilitychange', () => { if (document.hidden && match && !dialog.open) pause(); });
 

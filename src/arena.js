@@ -8,7 +8,7 @@ export const names = ['Riley', 'Alex', 'Kai'];
 const LANE = 1.25;
 const EYE = { stand: 1.8, duck: .95 };
 const COVER_GAP = 2.2;            // your snow wall stands this far in front of you
-const depths = { 4: [-.9, -1.8, -1.1], 5: [-.5, -2.4, -1.4], 6: [-2.0, -.6, -2.8] };
+const depths = { 0: [-.4, -.8, -.5], 1: [-.5, -1.0, -.4], 2: [-.8, -1.2, -.6], 3: [-.7, -1.5, -1.0], 4: [-.9, -1.8, -1.1], 5: [-.5, -2.4, -1.4], 6: [-2.0, -.6, -2.8] };
 const vec = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const lerpN = (a, b, t) => a + (b - a) * t;
 
@@ -40,7 +40,9 @@ export class Arena {
     this.world = new World(this.scene, art, trail, { mobile: this.mobile });
     this.world.reflect(this.renderer);
     this.squad = new Squad(trail.grade, trail.rivals); this.nextRound = null; this.mending = []; this.mendClock = 0;
-    this.forts = depths[trail.grade].map(z => new Fort({ z, columns: 4, rows: 3, blockW: .5, blockH: .36, hp: 2 }));
+    this.assist = trail.assist || 0;
+    // Kindergarten and grade 1 walls crumble a block at a time: every hit knocks one out.
+    this.forts = depths[trail.grade].map(z => new Fort({ z, columns: 4, rows: 3, blockW: .5, blockH: .36, hp: trail.grade < 2 ? 1 : 2 }));
     this.cover = [-1, 0, 1].map(lane => new Fort({ x: lane * LANE, columns: 2, rows: 3, blockW: .62, blockH: .35, hp: 2 }));
     this.fortViews = this.forts.map(f => this.world.addWall(f));
     this.coverViews = this.cover.map(f => this.world.addWall(f, { near: true }));
@@ -232,13 +234,19 @@ export class Arena {
   handPosition() { return this.camera.localToWorld(vec(.3, -.3, -.55)); }
   // Project the reticle onto the depth of the rival it is closest to on screen.
   targetFor(point) {
-    let depth = this.forts[1].z - .8, best = Infinity;
+    let depth = this.forts[1].z - .8, best = Infinity, near = null, open = false;
     this.actors.forEach((a, i) => {
       if (this.squad.rivals[i].out) return;
       const s = this.screen(vec(a.mesh.position.x, a.puppet.top * .72, a.mesh.position.z));
       const d = Math.hypot(s.x - point.x, s.y - point.y);
-      if (d < best) { best = d; depth = a.mesh.position.z; }
+      if (d < best) { best = d; depth = a.mesh.position.z; near = a; open = this.squad.rivals[i].cover < .6; }
     });
+    // Younger arenas help the aim: a throw that is close to a rival in the open bends toward them.
+    const reach = Math.min(this.width, this.height) * .17;
+    if (this.assist && open && best < reach) {
+      const pull = this.assist * (1 - (best / reach) ** 2), p = near.mesh.position, s = this.screen(vec(p.x, near.puppet.top * .62, p.z));
+      point = { x: point.x + (s.x - point.x) * pull, y: point.y + (s.y - point.y) * pull };
+    }
     const ray = AIM.ray, out = vec();
     ray.setFromCamera(AIM.point.set(point.x / this.width * 2 - 1, 1 - point.y / this.height * 2), this.camera);
     AIM.wall.constant = -depth;

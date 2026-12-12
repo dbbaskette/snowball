@@ -64,6 +64,7 @@ h1 span+span{color:#ffa367}
 .postcard img{width:100%;height:100%;object-fit:cover;object-position:50% 52%;display:block;transition:transform .28s}
 .lake .postcard img{object-position:50% 50%}
 .ridge .postcard img{object-position:58% 50%}
+.cabin .postcard img{object-position:88% 50%}.dawn .postcard img{object-position:50% 50%}.pond .postcard img{object-position:76% 50%}.silver .postcard img{object-position:62% 50%}
 .trail:hover .postcard img{transform:scale(1.035)}
 .grade-tag{display:inline-flex;align-items:center;gap:7px;position:absolute;left:12px;top:12px;padding:5px 9px;border:1px solid #fff9dfb3;border-radius:5px;background:#fffae8;color:var(--accent);font-size:10px;font-weight:700;letter-spacing:1.1px;box-shadow:0 1px 4px #13352433}
 .grade-tag i{width:9px;height:9px;background:var(--accent);display:block;border-radius:100%}
@@ -138,6 +139,8 @@ button[aria-busy=true]{cursor:progress;opacity:.72}
 #scene{position:absolute;inset:0;overflow:hidden;background:linear-gradient(#8fb2cf,#dfe9f2 58%)}
 #game[data-grade] #scene{background:none}
 #scene::before{content:"";position:absolute;inset:-2% -4% auto;height:56%;background-image:var(--panorama);background-size:cover;background-position:center 64%;transform:translateX(var(--parallax,0px)) translateY(var(--lift,0%));filter:saturate(1.04) contrast(1.03)}
+/* On upright screens only a slice of the panorama fits, so each young arena centres on its landmark. */
+@media(max-aspect-ratio:1/1){#game[data-grade="0"] #scene::before{background-position:88% 64%}#game[data-grade="2"] #scene::before{background-position:76% 64%}#game[data-grade="3"] #scene::before{background-position:62% 64%}}
 #scene::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,transparent 40%,#dde8f259 52%,transparent 64%)}
 #scene canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:none}
 #game.packing #scene canvas{cursor:default}
@@ -271,6 +274,8 @@ button[aria-busy=true]{cursor:progress;opacity:.72}
 .pack-button{min-width:108px;border-radius:8px}
 #choices{display:flex;gap:8px;flex-wrap:wrap}
 #choices .answer{flex:1;min-width:80px;min-height:56px;font:700 26px BarlowCondensed,sans-serif;color:#fff;border:2px solid #a7c4d655;border-radius:8px;background:#ffffff10}
+#choices.wordy .answer{flex:1 1 40%;min-width:0;padding:6px 10px;font-size:21px;line-height:1.12;overflow-wrap:anywhere}
+.quiz.young #choices.wordy .answer{font-size:26px}
 #choices .answer:hover{border-color:var(--hot)}#choices .answer:disabled{opacity:.35}
 #keypad{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
 #keypad button{min-height:44px;border:1px solid #a7c4d633;border-radius:6px;background:#ffffff0d;color:#fff;font:700 21px BarlowCondensed,sans-serif}
@@ -341,3 +346,25 @@ button[aria-busy=true]{cursor:progress;opacity:.72}
   .hud-button,.step,#duck{min-height:48px}
   .glove{right:-7%;bottom:58px;width:min(40vw,28vh)}
 }
+
+/* Seven arenas: kindergarten to grade 3 in their own row of four. */
+.trail-group{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;margin:24px 0 11px;font-size:13px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#315465}
+.section-heading+.trail-group{margin-top:0}
+.trail-group small{font-size:13px;font-weight:600;letter-spacing:.1px;text-transform:none;color:#4c626b}
+.trails.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.trail.cabin{--accent:#8a5a22;--tint:#f3ead9}.trail.dawn{--accent:#9a4f6a;--tint:#f5e6ec}.trail.pond{--accent:#2b6f78;--tint:#e0eef0}.trail.silver{--accent:#56627a;--tint:#e8ebf1}
+.dawn .grade-tag i{border-radius:1px}.pond .grade-tag i{transform:rotate(45deg) scale(.85);border-radius:0}.silver .grade-tag i{border-radius:100% 100% 0 100%}
+@media(min-width:1001px){.trails.four .trail-name{font-size:clamp(20px,1.5vw,24px)}.trails.four .course-info{right:10px;width:fit-content;max-width:calc(100% - 20px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+@media(max-width:1000px){.trails.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.trails.four{grid-template-columns:1fr}.trail-group{margin:20px 0 9px;font-size:12px}.trail-group small{font-size:12px}}
+/* Pictures to count, bigger tap targets and a read-aloud button for the youngest arenas. */
+.quiz-title{margin-right:auto}
+#quiz-art{margin:-4px 0 14px;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",system-ui,sans-serif;font-size:clamp(20px,6.2vw,34px);line-height:1.3;letter-spacing:2px;white-space:pre;color:#fff}
+.read-button{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:3px 9px;border:1px solid #a7c4d655;border-radius:4px;background:#ffffff10;color:#e7f0f5;font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;white-space:nowrap}
+.read-button .icon{width:14px;height:14px}.read-button:hover{border-color:var(--hot)}
+.quiz.young #question:not(.word-problem){font-size:clamp(34px,5vw,48px)}
+.quiz.young #question.word-problem{font-size:clamp(20px,2.6vw,25px)}
+.quiz.young #choices{gap:10px}.quiz.young #choices .answer{min-height:72px;font-size:38px}
+#choices .answer.glyph{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",system-ui,sans-serif;font-size:40px;line-height:1}
+@media(max-width:480px){.quiz.young #choices .answer{min-height:60px;min-width:64px;font-size:32px}.read-button span{display:none}.read-button{min-width:36px;min-height:32px;justify-content:center}}
+.quiz.challenge .read-button span{display:none}

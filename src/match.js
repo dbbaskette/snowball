@@ -1,6 +1,13 @@
-import { makeQuestion, checkAnswer } from './questions.js';
+import { makeQuestion, checkAnswer, tapChoices } from './questions.js';
 
+// Kindergarten is grade 0. In a `tap` arena whole-number answers are picked from four buttons instead of
+// typed, and in a `reads` arena every problem is read aloud. `assist` (0 to 1) pulls a throw toward a rival
+// the player is aiming close to.
 export const trails = [
+  { grade: 0, name: 'Cocoa Cabin', rivals: 3, lives: 5, wind: 'No wind', topics: 'Counting, comparing & adding within 10', tap: true, reads: true, assist: .9 },
+  { grade: 1, name: 'Sunrise Hill', rivals: 3, lives: 5, wind: 'No wind', topics: 'Adding & subtracting within 20, tens & ones', tap: true, reads: true, assist: .7 },
+  { grade: 2, name: 'Frosty Pond', rivals: 3, lives: 5, wind: 'Gentle breeze', topics: 'Adding & subtracting within 100, coins & place value', assist: .45 },
+  { grade: 3, name: 'Silver Slopes', rivals: 3, lives: 5, wind: 'Light breeze', topics: 'Multiplication, division, fractions & area', assist: .25 },
   { grade: 4, name: 'Timberline Pass', rivals: 3, lives: 5, wind: 'Light wind', topics: 'Multi-digit operations, fractions & measurement' },
   { grade: 5, name: 'Glacier Lake', rivals: 3, lives: 5, wind: 'Shifting wind', topics: 'Decimals, fraction operations & volume' },
   { grade: 6, name: 'Summit Ridge', rivals: 3, lives: 5, wind: 'Strong wind', topics: 'Ratios, expressions, equations & statistics' }
@@ -58,6 +65,7 @@ export class Match {
     if (challenge) { if (tier < 3) tier++; else if (grade < 6) { grade++; tier = 2; } }
     const q = makeQuestion(grade, tier, { rng: this.rng, avoid: this.recent });
     q.challenge = challenge;
+    if (this.trail.tap) q.taps = tapChoices(q, this.rng);
     this.recent = [q.id, ...this.recent].slice(0, 4);
     this.attempts = 0;
     this.asked++;

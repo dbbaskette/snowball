@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TIERS, makeQuestion, parseAnswer, checkAnswer } from '../src/questions.js';
+import { TIERS, GRADES, gradeName, generatorIds, makeQuestion, parseAnswer, checkAnswer, tapChoices, spoken } from '../src/questions.js';
+import { THINGS } from '../src/questions-early.js';
 
 function mulberry32(seed) {
   return () => {
@@ -17,6 +18,77 @@ const sum = xs => xs.reduce((s, x) => s + x, 0);
 
 // Independent solvers: recompute the expected value (or choice) from q.data only.
 const SOLVE = {
+  'gk-count': d => d.n,
+  'gk-next': d => d.s + 3,
+  'gk-add-5': d => d.a + d.b,
+  'gk-sub-5': d => d.a - d.b,
+  'gk-bigger': d => String(d.ask === 'bigger' ? Math.max(d.a, d.b) : Math.min(d.a, d.b)),
+  'gk-shape': d => ({ circle: '●', square: '■', triangle: '▲', rectangle: '▬' })[d.shape],
+  'gk-add-10': d => d.a + d.b,
+  'gk-sub-10': d => d.a - d.b,
+  'gk-make-10': d => 10 - d.a,
+  'gk-count-20': d => d.n,
+  'gk-before-after': d => d.n + d.dir,
+  'gk-story': d => (d.op === '+' ? d.a + d.b : d.a - d.b),
+  'gk-teen': d => (d.ask === 'whole' ? 10 + d.n : d.n),
+  'gk-count-on': d => d.s + 3,
+  'gk-tens': d => d.s + 30,
+  'gk-break': d => d.n - d.a,
+  'gk-more-group': d => ((d.a > d.b) === (d.ask === 'more') ? d.A : d.B),
+
+  'g1-add-facts': d => d.a + d.b,
+  'g1-sub-facts': d => d.a - d.b,
+  'g1-missing': d => d.c - d.a,
+  'g1-tens-ones': d => (d.kind === 'value' ? d.t * 10 + d.o : d.kind === 'tens' ? d.t : d.o),
+  'g1-compare': d => sgn(d.a, d.b),
+  'g1-count-120': d => d.s + 3,
+  'g1-add-20': d => d.a + d.b,
+  'g1-sub-20': d => d.a - d.b,
+  'g1-ten-more': d => d.n + d.d,
+  'g1-add-tens': d => d.a + d.b,
+  'g1-story': d => (d.kind === 'join' ? d.a + d.b : d.a - d.b),
+  'g1-three': d => sum(d.nums),
+  'g1-missing-20': d => (d.kind === 'add' ? d.c - d.a : d.kind === 'start' ? d.b + d.c : d.a - d.c),
+  'g1-sub-tens': d => d.a - d.b,
+  'g1-true-false': d => String(d.a + d.b === d.c + d.d),
+  'g1-add-regroup': d => d.a + d.b,
+  'g1-data': d => (d.ask === 'all' ? sum(d.counts) : d.counts[d.i] - d.counts[d.j]),
+
+  'g2-add-100': d => d.a + d.b,
+  'g2-sub-100': d => d.a - d.b,
+  'g2-skip': d => d.s + 3 * d.step,
+  'g2-odd-even': d => (d.n % 2 ? 'odd' : 'even'),
+  'g2-place': d => (d.kind === 'build' ? d.h * 100 + d.t * 10 + d.o : ({ 100: d.h, 10: d.t, 1: d.o })[d.place] * d.place),
+  'g2-ten-hundred': d => d.n + d.d,
+  'g2-add-regroup': d => d.a + d.b,
+  'g2-sub-regroup': d => d.a - d.b,
+  'g2-array': d => d.rows * d.cols,
+  'g2-money': d => 25 * d.q + 10 * d.d + 5 * d.n + d.p,
+  'g2-compare': d => sgn(d.a, d.b),
+  'g2-story': d => (d.kind === 'join' ? d.a + d.b : d.a - d.b),
+  'g2-add-1000': d => d.a + d.b,
+  'g2-sub-1000': d => d.a - d.b,
+  'g2-two-step': d => (d.kind === 'throw' ? d.a - d.b + d.c : d.a + d.b - d.c),
+  'g2-four-addends': d => sum(d.nums),
+  'g2-length': d => (d.kind === 'longer' ? d.a - d.b : d.a + d.b),
+
+  'g3-mult-easy': d => d.a * d.b,
+  'g3-div-easy': d => d.n / d.d,
+  'g3-round': d => Math.floor(d.n / d.place + 0.5) * d.place,
+  'g3-add-sub-1000': d => (d.op === '+' ? d.a + d.b : d.a - d.b),
+  'g3-mult-10': d => d.a * d.b,
+  'g3-mult-hard': d => d.a * d.b,
+  'g3-unknown-factor': d => (d.kind === 'whole' ? d.a * d.b : d.b),
+  'g3-fraction': d => d.n / d.d,
+  'g3-area-perim': d => (d.kind === 'area' ? d.l * d.w : 2 * d.l + 2 * d.w),
+  'g3-groups': d => (d.kind === 'groups' ? d.n * d.k : d.t / d.n),
+  'g3-compare-frac': d => sgn(d.a * d.d, d.c * d.b),
+  'g3-two-step': d => (d.kind === 'change' ? d.paid - d.n * d.p : d.a + d.n * d.k),
+  'g3-equiv-frac': d => d.a * d.k,
+  'g3-elapsed': d => d.end[0] * 60 + d.end[1] - (d.start[0] * 60 + d.start[1]),
+  'g3-perim-missing': d => d.p / 2 - d.l,
+  'g3-pattern': d => d.s + 3 * d.k,
+
   'g4-mult-3x1': d => d.a * d.b,
   'g4-div-3by1': d => d.a / d.b,
   'g4-frac-like': d => (d.op === '+' ? d.a + d.b : d.a - d.b) / d.d,
@@ -117,9 +189,12 @@ function isNice(q) {
 }
 
 const SAMPLES = Number(process.env.QSAMPLES) || 400;
-for (const grade of [4, 5, 6]) {
+const fromFile = id => /-p\d+$/.test(id);
+// Kindergarten is grade 0: its standards start with K and its generator ids with gk.
+const code = grade => (grade === 0 ? 'K' : String(grade));
+for (const grade of GRADES) {
   for (let tier = 1; tier <= TIERS; tier++) {
-    test(`grade ${grade} tier ${tier}: ${SAMPLES} questions are well-formed and correct`, () => {
+    test(`${gradeName(grade)} tier ${tier}: ${SAMPLES} questions are well-formed and correct`, () => {
       const rng = mulberry32(grade * 1000 + tier);
       const ids = new Set();
       for (let i = 0; i < SAMPLES; i++) {
@@ -128,7 +203,8 @@ for (const grade of [4, 5, 6]) {
         ids.add(q.id);
         assert.equal(q.grade, grade); assert.equal(q.tier, tier);
         for (const k of ['id', 'topic', 'standard', 'prompt', 'answer', 'format', 'hint']) assert.equal(typeof q[k], 'string', `${ctx} ${k}`);
-        assert.ok(q.standard.startsWith(`${grade}.`), ctx);
+        assert.ok(q.standard.startsWith(`${code(grade)}.`), ctx);
+        if (q.art !== undefined) assert.ok(typeof q.art === 'string' && q.art.length > 0, ctx);
         assert.ok(['number', 'fraction', 'choice'].includes(q.format), ctx);
         assert.ok(q.prompt.length <= 160, ctx);
         assert.ok(Array.isArray(q.steps) && q.steps.length >= 1 && q.steps.length <= 4, ctx);
@@ -137,7 +213,8 @@ for (const grade of [4, 5, 6]) {
         const all = JSON.stringify(q);
         for (const bad of ['NaN', 'undefined', 'Infinity']) assert.ok(!all.includes(bad), `${ctx} contains ${bad}`);
         assert.ok(checkAnswer(q, q.answer), ctx);
-        const solver = SOLVE[q.id];
+        // Entries from problems/*.js have no separate solver here: test/problems.test.js checks them.
+        const solver = fromFile(q.id) ? () => (q.format === 'choice' ? q.answer : q.value) : SOLVE[q.id];
         assert.ok(solver, `missing solver for ${q.id}`);
         if (q.format === 'choice') {
           assert.equal(q.value, null);
@@ -156,7 +233,8 @@ for (const grade of [4, 5, 6]) {
         const forms = [q.answer, withCommas(q.answer)];
         if (q.answer.length >= 2) for (const fm of forms) assert.ok(!standalone(q.hint, fm), `${ctx} hint leaks ${fm}`);
         const last = q.steps[q.steps.length - 1];
-        assert.ok(forms.some(fm => last.includes(fm)), `${ctx} last step "${last}" lacks ${q.answer}`);
+        // A negative answer is typed with a hyphen but printed with a minus sign.
+        assert.ok(forms.some(fm => last.includes(fm) || last.replace(/−/g, '-').includes(fm)), `${ctx} last step "${last}" lacks ${q.answer}`);
       }
       assert.ok(ids.size >= 4, `only ${ids.size} generators`);
     });
@@ -165,6 +243,14 @@ for (const grade of [4, 5, 6]) {
 
 // Mental-math size rules: every item should be doable in ~10–20 s.
 const MAX_VALUE = {
+  'gk-count': 10, 'gk-next': 10, 'gk-add-5': 5, 'gk-sub-5': 4, 'gk-add-10': 10, 'gk-sub-10': 9, 'gk-make-10': 9, 'gk-count-20': 20,
+  'gk-before-after': 19, 'gk-story': 10, 'gk-teen': 19, 'gk-count-on': 20, 'gk-tens': 100, 'gk-break': 9,
+  'g1-add-facts': 12, 'g1-sub-facts': 9, 'g1-missing': 9, 'g1-tens-ones': 99, 'g1-count-120': 120, 'g1-add-20': 18, 'g1-sub-20': 9,
+  'g1-ten-more': 98, 'g1-add-tens': 99, 'g1-story': 20, 'g1-three': 19, 'g1-missing-20': 18, 'g1-sub-tens': 80, 'g1-add-regroup': 99, 'g1-data': 20,
+  'g2-add-100': 99, 'g2-sub-100': 99, 'g2-skip': 1000, 'g2-place': 999, 'g2-ten-hundred': 999, 'g2-add-regroup': 99, 'g2-sub-regroup': 99,
+  'g2-array': 25, 'g2-money': 99, 'g2-story': 99, 'g2-add-1000': 999, 'g2-sub-1000': 999, 'g2-two-step': 100, 'g2-four-addends': 100, 'g2-length': 99,
+  'g3-mult-easy': 100, 'g3-div-easy': 10, 'g3-round': 1000, 'g3-add-sub-1000': 999, 'g3-mult-10': 810, 'g3-mult-hard': 81, 'g3-unknown-factor': 81,
+  'g3-fraction': 1, 'g3-area-perim': 72, 'g3-groups': 72, 'g3-two-step': 100, 'g3-equiv-frac': 12, 'g3-elapsed': 55, 'g3-perim-missing': 11, 'g3-pattern': 40,
   'g4-frac-like': 2, 'g4-whole-x-frac': 9, 'g4-decimal-fractions': 90, 'g5-frac-unlike': 2, 'g5-frac-mult': 1,
   'g4-mult-3x1': 9000, 'g4-div-3by1': 200, 'g4-rect-area-perim': 225, 'g4-round': 95000, 'g4-mult-2x2': 4500,
   'g4-mult-4x1': 60000, 'g4-div-remainder': 33, 'g4-convert': 10000, 'g4-angle': 180, 'g4-remainder-word': 24,
@@ -182,11 +268,11 @@ const BIG_INT_OK = new Set(['g4-mult-4x1']); // 4-digit × 1-digit with zeros, e
 const sigDigits = a => a.replace(/[-.]/g, '').replace(/^0+/, '').replace(/0+$/, '').length;
 
 test('every generator stays within mental-math size limits', () => {
-  for (const grade of [4, 5, 6]) for (let tier = 1; tier <= TIERS; tier++) {
+  for (const grade of GRADES) for (let tier = 1; tier <= TIERS; tier++) {
     const rng = mulberry32(31 * grade + tier);
     for (let i = 0; i < 3000; i++) {
       const q = makeQuestion(grade, tier, { rng }), ctx = `${q.id}: ${q.prompt} -> ${q.answer}`;
-      if (q.format === 'choice') continue;
+      if (q.format === 'choice' || fromFile(q.id)) continue;
       assert.ok(q.id in MAX_VALUE, `no size limit for ${q.id}`);
       assert.ok(Math.abs(q.value) <= MAX_VALUE[q.id], ctx);
       if (q.format === 'number') {
@@ -198,6 +284,7 @@ test('every generator stays within mental-math size limits', () => {
       }
       // operand checks
       const d = q.data;
+      if (grade === 0) assert.ok(q.value <= (q.id === 'gk-tens' ? 100 : 20) && q.prompt.length <= 60, ctx);
       if (q.id === 'g4-div-remainder') assert.ok(d.n <= 99, ctx);
       if (q.id === 'g4-remainder-word') assert.ok(d.g * d.s <= 72 && d.c <= 9, ctx);
       if (q.id === 'g5-dec-mult') assert.ok(d.p1 + d.p2 <= 2, `${ctx}: grade 5 products stay to hundredths`);
@@ -211,7 +298,7 @@ test('every generator stays within mental-math size limits', () => {
 test('grade 4 mixed numbers keep like denominators in the prompt', () => {
   const rng = mulberry32(4);
   for (let i = 0; i < 300; i++) {
-    const q = makeQuestion(4, 3, { rng, avoid: ['g4-remainder-word', 'g4-compare-frac', 'g4-area-to-perim', 'g4-pattern', 'g4-multistep'] });
+    const q = makeQuestion(4, 3, { rng, avoid: generatorIds(4, 3).filter(id => id !== 'g4-mixed-like') });
     const dens = [...q.prompt.matchAll(/\d+ \d+\/(\d+)/g)].map(m => m[1]);
     assert.equal(dens.length, 2, q.prompt);
     assert.equal(dens[0], dens[1], q.prompt);
@@ -228,12 +315,12 @@ test('fraction-division servings context always has more than one serving', () =
 
 test('every grade × tier offers at least 4 generators and ids are unique across the bank', () => {
   const owner = new Map();
-  for (const grade of [4, 5, 6]) for (let tier = 1; tier <= TIERS; tier++) {
+  for (const grade of GRADES) for (let tier = 1; tier <= TIERS; tier++) {
     const rng = mulberry32(7 + grade * tier), seen = new Set();
     for (let i = 0; i < 300; i++) seen.add(makeQuestion(grade, tier, { rng }).id);
     assert.ok(seen.size >= 4);
     for (const id of seen) {
-      assert.ok(id.startsWith(`g${grade}-`), id);
+      assert.ok(id.startsWith(`g${code(grade).toLowerCase()}-`), id);
       assert.ok(!owner.has(id) || owner.get(id) === `${grade}/${tier}`, `${id} reused`);
       owner.set(id, `${grade}/${tier}`);
     }
@@ -241,7 +328,7 @@ test('every grade × tier offers at least 4 generators and ids are unique across
 });
 
 test('avoid steers away from recently used generators, with fallback', () => {
-  for (const grade of [4, 5, 6]) for (let tier = 1; tier <= TIERS; tier++) {
+  for (const grade of GRADES) for (let tier = 1; tier <= TIERS; tier++) {
     const rng = mulberry32(99 + grade + tier), all = new Set();
     for (let i = 0; i < 300; i++) all.add(makeQuestion(grade, tier, { rng }).id);
     const ids = [...all], keep = ids[0], avoid = ids.slice(1);
@@ -253,7 +340,8 @@ test('avoid steers away from recently used generators, with fallback', () => {
 });
 
 test('makeQuestion rejects unknown grade or tier', () => {
-  assert.throws(() => makeQuestion(3, 1));
+  assert.throws(() => makeQuestion(7, 1));
+  assert.throws(() => makeQuestion(-1, 1));
   assert.throws(() => makeQuestion(4, 4));
 });
 
@@ -278,4 +366,60 @@ test('checkAnswer accepts equivalent forms and exact choice matches', () => {
   assert.ok(checkAnswer(m, '1 1/2')); assert.ok(checkAnswer(m, '1.5'));
   const c = { format: 'choice', answer: '>', value: null, options: ['>', '<', '='] };
   assert.ok(checkAnswer(c, ' > ')); assert.equal(checkAnswer(c, '<'), false);
+});
+
+test('the bank covers kindergarten to grade 6', () => {
+  assert.deepEqual(GRADES, [0, 1, 2, 3, 4, 5, 6]);
+  assert.equal(gradeName(0), 'Kindergarten');
+  assert.equal(gradeName(3), 'Grade 3');
+});
+
+test('pictures show exactly as many things as the problem says', () => {
+  const count = (art, g) => [...art].filter(ch => ch === g).length;
+  const rng = mulberry32(12);
+  const seen = new Set();
+  for (const [grade, tier] of [[0, 1], [0, 2], [0, 3], [2, 2]]) for (let i = 0; i < 600; i++) {
+    const q = makeQuestion(grade, tier, { rng }), d = q.data;
+    if (!q.art || fromFile(q.id)) continue;
+    seen.add(q.id);
+    assert.ok(q.art.split('\n').every(line => [...line].length <= 16), `${q.id}: a row is too long to fit a phone`);
+    if (q.id === 'gk-count' || q.id === 'gk-count-20') assert.equal(count(q.art, d.g), d.n, q.id);
+    if (q.id === 'gk-add-5' || q.id === 'gk-add-10' || q.id === 'gk-story') assert.equal(count(q.art, d.g), d.a + d.b, q.id);
+    if (q.id === 'gk-more-group') { assert.equal(count(q.art, d.A), d.a); assert.equal(count(q.art, d.B), d.b); assert.notEqual(d.A, d.B); }
+    if (q.id === 'g2-array') { assert.equal(count(q.art, d.g), d.rows * d.cols); assert.equal(q.art.split('\n').length, d.rows); }
+    assert.ok(THINGS.some(([g]) => q.art.includes(g)), q.id);
+  }
+  assert.deepEqual([...seen].sort(), ['g2-array', 'gk-add-10', 'gk-add-5', 'gk-count', 'gk-count-20', 'gk-more-group', 'gk-story']);
+});
+
+test('tap choices give the answer and three other whole numbers, in counting order', () => {
+  const rng = mulberry32(77);
+  for (const grade of [0, 1]) for (let tier = 1; tier <= TIERS; tier++) for (let i = 0; i < 500; i++) {
+    const q = makeQuestion(grade, tier, { rng }), taps = tapChoices(q, rng);
+    if (q.format === 'choice') { assert.equal(taps, null); continue; }
+    assert.equal(taps.length, 4, q.prompt);
+    assert.equal(new Set(taps).size, 4, q.prompt);
+    assert.ok(taps.includes(q.answer), q.prompt);
+    assert.ok(taps.every(t => /^\d+$/.test(t)), q.prompt);
+    assert.deepEqual(taps, [...taps].sort((a, b) => a - b));
+    assert.equal(taps.filter(t => checkAnswer(q, t)).length, 1);
+  }
+  assert.equal(tapChoices({ format: 'fraction', value: .5 }), null);
+  assert.deepEqual(tapChoices({ format: 'number', value: 0 }, () => 0).length, 4);
+});
+
+test('prompts are read aloud with signs as words', () => {
+  assert.equal(spoken('3 + 2 = ?'), '3 plus 2 equals what number');
+  assert.equal(spoken('7 − 4 = ?'), '7 minus 4 equals what number');
+  assert.equal(spoken('? + 3 = 8'), 'what number plus 3 equals 8');
+  assert.equal(spoken('What comes next?  4, 5, 6, ?'), 'What comes next? 4, 5, 6, what number');
+  assert.equal(spoken('How many snowmen?'), 'How many snowmen?');
+  assert.equal(spoken('1/2 = ?/8'), '1 over 2 equals what number over 8');
+  assert.equal(spoken('6 × 40 = ?'), '6 times 40 equals what number');
+  assert.equal(spoken('Which sign makes it true?  34 ☐ 43'), 'Which sign makes it true? 34 blank 43');
+  const rng = mulberry32(5);
+  for (const grade of [0, 1, 2, 3]) for (let tier = 1; tier <= TIERS; tier++) for (let i = 0; i < 200; i++) {
+    const q = makeQuestion(grade, tier, { rng });
+    for (const text of [spoken(q.prompt), spoken(q.hint)]) assert.ok(!/[+−×÷=☐]|\s{2}/.test(text), text);
+  }
 });

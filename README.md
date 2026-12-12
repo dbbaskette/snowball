@@ -4,7 +4,7 @@
 
 **[Play the Alpine Math League](https://dbbaskette.github.io/snowball/)**
 
-A first-person HTML and Three.js snowball match for grades 4–6. Solve a math problem to pack snowballs, then aim through a crosswind at three rivals hiding behind snow-block walls. Knock all three out and they come back faster: win three rounds before they land five hits on you.
+A first-person HTML and Three.js snowball match for kindergarten to grade 6. Solve a math problem to pack snowballs, then aim through a crosswind at three rivals hiding behind snow-block walls. Knock all three out and they come back faster: win three rounds before they land five hits on you.
 
 ## How a match works
 
@@ -23,11 +23,32 @@ A first-person HTML and Three.js snowball match for grades 4–6. Solve a math p
 
 | Grade | Arena | Rivals | Wind | Math |
 | --- | --- | --- | --- | --- |
+| K | Cocoa Cabin | 3 rounds of 3 rivals, 1 hit each, very slow windups | None | Counting to 20, comparing numbers and groups, adding and subtracting within 10, making ten, teen numbers, shapes |
+| 1 | Sunrise Hill | 3 rounds of 3 rivals, 1 hit each (2 in the final round) | None | Adding and subtracting within 20, missing numbers, tens and ones, ten more and ten less, comparing two-digit numbers, the equal sign |
+| 2 | Frosty Pond | 3 rounds of 3 rivals, 1 hit each (2 from round two) | Gentle | Adding and subtracting within 100 and 1,000, skip counting, place value, odd and even, arrays, coins, lengths |
+| 3 | Silver Slopes | 3 rounds of 3 rivals, 2 hits each | Light | Multiplication and division facts, unknown factors, rounding, fractions, area and perimeter, elapsed time, two-step problems |
 | 4 | Timberline Pass | 3 rounds of 3 rivals, 2 hits each, slow windups | Light | Multi-digit multiplication, division with remainders, fraction operations and comparison, decimal fractions, measurement conversion, area and perimeter, angles, multi-step problems |
 | 5 | Glacier Lake | 3 rounds of 3 rivals, 2 hits each (3 in the final round) | Shifting | Decimal operations, powers of ten, order of operations, unlike-denominator fractions, fraction multiplication and division, division by two-digit numbers, volume |
 | 6 | Summit Ridge | 3 rounds of 3 rivals, 2 hits each (3 from round two), fast windups | Strong | Ratios, unit rates and percents, fraction and decimal division, exponents, GCF and LCM, expressions and one-step equations, rational numbers, area, mean and median |
 
-Every problem is tagged with its Common Core standard, which is shown above the problem. [docs/math-levels.md](docs/math-levels.md) lists each problem type by grade and tier.
+Kindergarten to grade 3 are built for small hands: rivals wind up slowly, stay in view longer and aim badly, a throw that lands near a rival bends toward them, and in kindergarten and grade 1 every wall block falls in one hit. Kindergarten and grade 1 problems are read aloud, often come with pictures to count, and are answered by tapping one of four big buttons; grades 2 and 3 have a Read it button and type their answers.
+
+Every problem is tagged with its Common Core standard, which is shown above the problem. No problem is stored with fixed numbers: each problem type draws fresh numbers every time it is asked. [docs/math-levels.md](docs/math-levels.md) lists the built-in problem types by grade and tier.
+
+## Adding and changing problems
+
+Most problem types live in [problems/](problems/), one plain file per grade (`kindergarten.js`, `grade-1.js` … `grade-6.js`). An entry is a question with blanks, the ranges its numbers come from, and the formula for the answer:
+
+```js
+{ tier: 1, topic: 'Adding stories', standard: '1.OA.A.1',
+  ask: '{name} has {a} mittens and finds {b} more. How many mittens now?',
+  vars: { name: { of: ['Mia', 'Leo', 'Sam'] }, a: [3, 9], b: [2, 8] },
+  answer: 'a + b',
+  hint: 'Start at {a} and count on.',
+  steps: ['{a} + {b} = {a + b}'] },
+```
+
+Add, edit or delete entries without touching the game's code. [problems/README.md](problems/README.md) explains every field. `npm test` reports any entry that is broken, and `npm run problems -- 2` prints sample questions for grade 2 to read through. An entry the game cannot read is skipped with a console warning, so a typo never stops a match.
 
 ## Controls
 
@@ -46,11 +67,13 @@ Every problem is tagged with its Common Core standard, which is shown above the 
 
 With Node.js 18 or newer, run `npm start` and open the local URL it prints. No install or build step is needed. Any static HTTP server can serve the project. The graphics, fonts, and Three.js runtime are hosted with the game. The game needs WebGL.
 
-Run `npm test` for the question bank, flight and wall physics, rival behavior, scoring, and medals.
+Run `npm test` for the question bank and problem files, flight and wall physics, rival behavior, scoring, and medals.
 
 ## Artwork and libraries
 
 The built-in image generation tool produced the [title artwork](assets/alpine-circuit.webp), the [forest](assets/course-4.webp), [glacier](assets/course-5.webp), and [summit](assets/course-6.webp) panoramas, the [athlete photographs](assets/players.webp), the [packed-snow surface](assets/packed-snow.webp), and the [first-person glove](assets/glove.webp). The rivals are jointed three-dimensional figures built and animated in code: padded jackets, snow pants, mitts, and boots lit by the arena's sun and sky, under a true-to-size head: a hard-shell helmet with ear pads, mirrored goggles and their strap, each athlete's own face from their photograph on a modelled head, their hair, a neck gaiter, and the jacket's hood bunched at the collar. Spring-driven joints and planted-foot leg solving carry them through crouching, peeking, dashing, the windup and throw, flinches, and knockout tumbles. The yeti is built the same way: a sculpted face with a heavy brow, deep-set eyes that blink, a broad nose, gums and fangs, under a pelt of thousands of fine-haired locks that sag with gravity, stream behind it as it runs and ripple in the wind. Its charge is staged with a roar of breath, snow kicked up behind it, and a beat of slow motion and a ring of powder at every wall. The snow walls, drifts, snowfall, sparkle, and impact effects are generated in code, and throws, walls, and collisions run in world space.
+
+The [cabin](assets/course-0.webp), [sledding hill](assets/course-1.webp), [skating pond](assets/course-2.webp), and [ski slope](assets/course-3.webp) panoramas for kindergarten to grade 3 were generated one image at a time with an image model and cropped to the same 3:1 strip.
 
 Three.js r170 ships under its [MIT license](vendor/three-LICENSE.txt). Barlow Condensed and Bricolage Grotesque ship with [their SIL Open Font Licenses](assets/fonts/).
 
@@ -64,6 +87,17 @@ Three.js r170 ships under its [MIT license](vendor/three-LICENSE.txt). Barlow Co
 **Course panoramas**
 
 > Three different photoreal alpine winter landscapes, arranged in THREE equal HORIZONTAL strips stacked vertically, one horizontal panoramic landscape per row. Output overall image square approx 1800x1800. Each panorama roughly 3:1, all three clearly separated by natural horizontal cuts with NO borders or blank gutters. Intended as cinematic sky and distant background plates for a first-person 3D winter sports video game. Eye level view up mountain valley from the edge of a small snowy clearing. Lower quarter of each panorama calm snow-covered ground; mountain and tree line about halfway down, atmospheric sharp peaks in upper half; matching natural perspective. Row 1: pine valley at clear morning daylight, snow-laden dark conifers framing left and right, detailed sunlit pine branch shapes, very distant alpine timber hut on the side, frosted mountains in the center. Row 2: expansive turquoise frozen alpine lake and snowy shoreline, striated pale-blue glacier in the distance, ice-blue rocky peaks, fascinating ice cracks, blue midday full sun. Row 3: dramatic high alpine rocky snow ridge in a clearing at purple-gold sunset, windswept spindrift, sunlit coral mountain peaks, strong navy and lavender shadows. Premium ultra realistic action videogame landscape art, textured snowy foreground, cinematic photography, beautiful restrained atmospheric color with crisp midrange values. All three images must be edge-to-edge landscape photographs. No typography, no graphics, no people, no labels, no UI, no postcard borders.
+
+**Kindergarten to grade 3 panoramas**
+
+Each of the four used the same frame with its own scene:
+
+> Photoreal alpine winter landscape, wide landscape format, used as the sky and distant background plate for a first-person 3D snowball-fight video game for young children. Eye-level view from the edge of a small snowy clearing. The important content sits in a horizontal band across the middle of the frame so the image can be cropped to a 3:1 panorama: the horizon runs about halfway down, the lower part of the band is calm, smooth, empty snow-covered ground, and the upper part is sky. Scene: […]. Natural perspective, sharp detail, premium outdoor photography. No people, no animals, no text, no lettering, no logos, no borders, no footprints or tracks in the foreground snow.
+
+- Cocoa Cabin: a cosy log cabin with warm glowing windows and chimney smoke on a gentle hill, lantern lights along its porch, a wooden sled leaning on the wall, snow-laden firs, friendly low mountains, golden morning light.
+- Sunrise Hill: a broad rounded sledding hill with a single big bare oak on its crest, a low wooden rail fence, rolling snowy farmland, a rose pink and peach sunrise.
+- Frosty Pond: a small round frozen skating pond swept clear, a wooden jetty and a red warming hut on the far shore, birches and frosted reeds, crisp late-morning light under a deep blue sky.
+- Silver Slopes: groomed ski slopes between hoarfrosted birch and spruce, a small empty chairlift with red chairs, a jagged silver-grey ridge, silvery light under thin high cloud.
 
 **Athlete photographs**
 

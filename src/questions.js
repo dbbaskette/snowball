@@ -1,5 +1,8 @@
-// Snowball Showdown question bank: on-grade (CCSS) typed-answer questions for
-// grades 4–6, three difficulty tiers each. No dependencies.
+// Snowball Showdown question bank: on-grade (CCSS) questions for kindergarten to
+// grade 6, three difficulty tiers each. Kindergarten is grade 0; kindergarten to
+// grade 3 live in questions-early.js. No dependencies.
+import { EARLY } from './questions-early.js';
+import { LOADED } from './problem-files.js';
 
 export const TIERS = 3;
 
@@ -810,7 +813,15 @@ const G6 = {
 };
 
 // ---------- public API ----------
-const BANK = { 4: G4, 5: G5, 6: G6 };
+// Built-in generators, plus the entries from problems/*.js (see problems/README.md).
+const BUILT_IN = { ...EARLY, 4: G4, 5: G5, 6: G6 };
+const BANK = {};
+for (const [grade, tiers] of Object.entries(BUILT_IN)) {
+  BANK[grade] = {};
+  for (const tier of Object.keys(tiers)) BANK[grade][tier] = [...tiers[tier], ...(LOADED[grade]?.tiers[tier] ?? [])];
+}
+export const GRADES = Object.keys(BANK).map(Number).sort((a, b) => a - b);
+export const gradeName = grade => (grade === 0 ? 'Kindergarten' : 'Grade ' + grade);
 
 export function generatorIds(grade, tier) {
   return (BANK[grade]?.[tier] ?? []).map(g => g.id);
@@ -829,18 +840,20 @@ export function makeQuestion(grade, tier, { rng = Math.random, avoid = [] } = {}
   if (!list) throw new RangeError(`No questions for grade ${grade}, tier ${tier}`);
   const skip = new Set(avoid);
   const pool = list.filter(g => !skip.has(g.id));
-  const g = pick(rng, pool.length ? pool : list);
-  for (let i = 0; i < 200; i++) {
+  // A generator that cannot produce a question (a problem-file entry with impossible limits, say) gives way to another.
+  const first = pick(rng, pool.length ? pool : list);
+  for (const g of [first, ...list.filter(x => x !== first)]) for (let i = 0; i < 200; i++) {
     const q = g.gen(rng);
     if (!q || leaks(q.hint, q)) continue;
     const out = { id: g.id, grade, tier, topic: q.topic ?? g.topic, standard: q.standard ?? g.standard,
       prompt: q.prompt, answer: q.answer, value: q.value, format: q.format };
     if (q.format === 'choice') out.options = [...q.options];
     if (q.unit) out.unit = q.unit;
+    if (q.art) out.art = q.art;
     Object.assign(out, { hint: q.hint, steps: q.steps, data: q.data });
     return out;
   }
-  throw new Error(`Generator ${g.id} failed to produce a question`);
+  throw new Error(`No generator for grade ${grade}, tier ${tier} could produce a question`);
 }
 
 export function parseAnswer(text) {
@@ -863,4 +876,27 @@ export function checkAnswer(question, text) {
   if (question.format === 'choice') return String(text ?? '').trim() === question.answer;
   const v = parseAnswer(text);
   return v !== null && Math.abs(v - question.value) < 1e-9;
+}
+
+// Tap-to-answer options for the youngest players: the answer and three near misses, in counting order.
+// Near misses are one or two away, ten away for bigger numbers, or the same digits swapped.
+export function tapChoices(question, rng = Math.random) {
+  const v = question.value;
+  if (question.format !== 'number' || !Number.isInteger(v) || v < 0) return null;
+  const swapped = v >= 10 && v < 100 ? (v % 10) * 10 + Math.floor(v / 10) : -1;
+  const near = [v - 1, v + 1, v - 2, v + 2, ...(v >= 20 ? [v - 10, v + 10] : []), swapped].filter(n => n >= 0 && n !== v);
+  for (let i = near.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [near[i], near[j]] = [near[j], near[i]]; }
+  const options = [...new Set([v, ...near, v + 3, v + 4, v + 5])].slice(0, 4);
+  return options.sort((a, b) => a - b).map(String);
+}
+
+// A prompt or hint as it should be read aloud: signs become words and a blank becomes "what number".
+export function spoken(text) {
+  return String(text)
+    .replace(/\?\/(\d+)/g, ' what number over $1')
+    .replace(/(^|[\s,])\?(?=$|\s)/g, '$1what number')
+    .replace(/(\d+)\/(\d+)/g, '$1 over $2')
+    .replace(/☐/g, ' blank ').replace(/\+/g, ' plus ').replace(/−/g, ' minus ').replace(/×/g, ' times ').replace(/÷/g, ' divided by ')
+    .replace(/=/g, ' equals ').replace(/¢/g, ' cents').replace(/…/g, ' ')
+    .replace(/\s+/g, ' ').replace(/ ([,.?!])/g, '$1').trim();
 }
