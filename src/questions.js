@@ -542,9 +542,9 @@ const G6 = {
     { id: 'g6-unit-rate', topic: 'Unit rates', standard: '6.RP.A.3b', gen(r) {
       if (r() < 0.5) {
         const n = ri(r, 2, 6), u = ri(r, 3, 18) * 25, cents = n * u, v = u / 100, tot = (cents / 100).toFixed(2);
-        return { prompt: `${n} cups of hot cocoa cost $${tot}. What does 1 cup cost, in dollars?`, ...num(v),
+        return { prompt: `${n} cups of hot cocoa cost $${tot}. What does 1 cup cost?`, ...num(v), answer: Number.isInteger(v) ? String(v) : v.toFixed(2), unit: '$',
           hint: 'Divide the total cost by the number of cups.',
-          steps: [`Unit price = total ÷ number of cups`, `${tot} ÷ ${n} = ${plain(v)}`], data: { kind: 'money', cents, n } };
+          steps: [`Unit price = total ÷ number of cups`, `$${tot} ÷ ${n} = $${v.toFixed(2)}`], data: { kind: 'money', cents, n } };
       }
       const h = ri(r, 2, 5), k = ri(r, 9, 25), dist = h * k / 2, v = k / 2;
       if (k % 2 === 0) return null;
@@ -861,6 +861,7 @@ export function parseAnswer(text) {
   let s = String(text).trim().replace(/[−–—]/g, '-').replace(/\s+/g, ' ');
   if (!s) return null;
   let sign = 1;
+  if (s[0] === '$') s = s.slice(1).trim();
   if (s[0] === '-' || s[0] === '+') { if (s[0] === '-') sign = -1; s = s.slice(1).trim(); }
   const D = '(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?|\\.\\d+';
   let m, v = null;
@@ -870,6 +871,12 @@ export function parseAnswer(text) {
   if (v === null || !Number.isFinite(v)) return null;
   v *= sign;
   return Object.is(v, -0) ? 0 : v;
+}
+
+// An answer with its unit, as it is shown to the player: "$5.50", "12 cm", "3/4".
+export function answerLabel(question, answer = question.answer) {
+  if (question.unit === '$') return '$' + answer;
+  return answer + (question.unit ? ' ' + question.unit : '');
 }
 
 export function checkAnswer(question, text) {

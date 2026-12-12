@@ -42,7 +42,7 @@ The first reports any entry that is broken, by file and problem number. The seco
 | `answer` | The formula for the right answer. |
 | `hint` | Shown after a wrong try. It must not give the answer away. |
 | `steps` | 1 to 4 lines shown when the answer is revealed. The last line must show the answer. |
-| `unit` | Optional text shown after the answer box, such as `'cm'` or `'¢'`. |
+| `unit` | Optional text shown after the answer box, such as `'cm'` or `'¢'`. Use `'$'` for money: the sign goes in front and the answer shows as `$5.50` (or `$12` for whole dollars). |
 | `max` | Optional. Raises the largest answer allowed for this entry (see the limits below). |
 | `art` | Optional row of pictures under the question, e.g. `'{row(a, "⭐")}'`. |
 | `id` | Optional name. Without one the entry is numbered by its place in the file. |

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PROBLEM_FILES, compileProblems } from '../src/problem-files.js';
 import { auditAll, auditGenerator, falseSums, seeded } from '../tools/problem-check.js';
-import { makeQuestion, GRADES, TIERS } from '../src/questions.js';
+import { makeQuestion, GRADES, TIERS, answerLabel, checkAnswer } from '../src/questions.js';
 
 const one = (entry, grade = 2) => compileProblems([entry], grade);
 const base = { tier: 1, topic: 'Adding', standard: '2.OA.B.2', ask: '{a} + {b} = ?', vars: { a: [1, 9], b: [1, 9] }, answer: 'a + b',
@@ -103,4 +103,22 @@ test('the checker catches wrong sums, missing answers and impossible limits', ()
   assert.match(audit({ ...base, standard: '3.OA.A.1' }), /should start with "2\."/);
   assert.deepEqual(falseSums('12 × 3 = 36, then 36 + 4 = 41'), ['36 + 4 = 41']);
   assert.deepEqual(falseSums('2 + 3 × 4 = 14 and 17 ÷ 5 = 3 R 2 and 1/2 + 2 = 2 1/2'), []);
+});
+
+test('money answers show dollars and cents and accept a typed dollar sign', () => {
+  const { tiers, errors } = compileProblems([
+    { tier: 1, topic: 'Money', standard: '4.MD.A.2', ask: 'Pay ${money(a / 4)} twice. How much is that?', vars: { a: [1, 9] },
+      answer: 'a / 2', unit: '$', hint: 'Double it.', steps: ['2 × ${money(a / 4)} = ${money(a / 2)}'] }
+  ], 4);
+  assert.deepEqual(errors, []);
+  const seen = new Set();
+  for (let i = 0; i < 200; i++) {
+    const q = tiers[1][0].gen(Math.random);
+    seen.add(q.answer);
+    assert.match(q.answer, /^\d+(\.\d\d)?$/);
+    assert.equal(answerLabel(q), '$' + q.answer);
+    assert.ok(checkAnswer(q, '$' + q.answer) && checkAnswer(q, String(q.value)));
+  }
+  assert.ok(seen.has('2.50') && seen.has('3'));
+  assert.equal(answerLabel({ answer: '12', unit: 'cm' }), '12 cm');
 });

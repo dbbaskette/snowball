@@ -128,7 +128,7 @@ Specific choices:
 | Generator id | Topic | CCSS | Example (seed 2026) → answer |
 |---|---|---|---|
 | `g6-equiv-ratio` | Equivalent ratios | 6.RP.A.3a | A hot cocoa recipe uses 9 scoops of cocoa for every 6 cups of milk. How many cups of milk go with 6 scoops? → **4** |
-| `g6-unit-rate` | Unit rates | 6.RP.A.3b | 4 cups of hot cocoa cost $3.00. What does 1 cup cost, in dollars? → **0.75** |
+| `g6-unit-rate` | Unit rates | 6.RP.A.3b | 4 cups of hot cocoa cost $3.00. What does 1 cup cost? → **$0.75** |
 | `g6-percent-of` | Percent of a quantity | 6.RP.A.3c | 10% of 100 = ? → **10** |
 | `g6-exponent` | Whole-number exponents | 6.EE.A.1 | 4⁴ = ? → **256** |
 | `g6-gcf-lcm` | GCF and LCM | 6.NS.B.4 | Cocoa cups come in stacks of 9 and lids in stacks of 6. What is the smallest number of cups you can buy to have exactly as many lids? → **18** |

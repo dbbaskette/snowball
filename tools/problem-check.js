@@ -18,6 +18,7 @@ const standalone = (text, tok) => new RegExp(`(^|[^\\d./])${esc(tok)}(?![\\d/]|\
 const sigDigits = a => a.replace(/[-.]/g, '').replace(/^0+/, '').replace(/0+$/, '').length;
 function nice(q) {
   const a = q.answer;
+  if (q.format === 'number' && q.unit === '$') return /^\d+(\.\d\d)?$/.test(a);   // dollars, or dollars and cents
   if (q.format === 'number') return /^-?\d+(\.\d{1,3})?$/.test(a) && !/\.\d*0$/.test(a);
   let m = a.match(/^(-?\d+)\/(\d+)$/);
   if (m) return +m[2] > 1 && G(+m[1], +m[2]) === 1;
@@ -58,6 +59,7 @@ export function auditGenerator(g, entry, grade, { samples = 300, seed = 1 } = {}
     if (q.prompt.length > PROMPT[grade]) found.add(`${ctx}: question is longer than ${PROMPT[grade]} characters`);
     if (q.steps.some(s => !s.trim()) || !q.hint.trim()) found.add(`${ctx}: empty hint or step`);
     if (q.art && q.art.split('\n').some(line => [...line].length > 16)) found.add(`${ctx}: a row of pictures is too long for a phone (16 at most)`);
+    if (/^dollars?$/i.test(q.unit || '')) found.add(`${ctx}: use unit '$' for money so the answer shows as $5.50`);
     if (/\b1 (?!more\b|less\b|ten\b|hundred\b|of\b|is\b|and\b|to\b|or\b)[a-z]+(?<!ss)s\b/.test(q.prompt)) found.add(`${ctx}: reads like "1 things"; use plural() or start the range at 2`);
     for (const s of falseSums(all)) found.add(`${ctx}: "${s}" is not true`);
     if (!checkAnswer(q, q.answer)) found.add(`${ctx}: its own answer is not accepted`);
