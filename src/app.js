@@ -1,3 +1,5 @@
+import { leagueLobby } from './lobby.js';
+import { route, course, creditSkill, gear, modes, record as recordResult } from './league.js';
 import { trails, Match, resultMedal, MAX_AMMO, snowballsFor, points } from './match.js';
 import { windSpeed } from './course.js';
 import { gradeName, spoken, answerLabel } from './questions.js';
@@ -140,9 +142,14 @@ function hush() { speaking = false; try { if (canSpeak) speechSynthesis.cancel()
 $('read-aloud').onclick = () => { if (match?.question) say([match.question.prompt, $('hint').textContent].filter(Boolean).join('. '), true); };
 
 // ------------------------------------------------------------------ lobby
-function badges() {
+function recordKey(grade, pace, mode) {
+  return pace === 'auto' && mode === 'classic' ? grade : [grade,pace,mode].join('/');
+}
+function badges(profile, selectedMode) {
+  medals = profile.medals;
+  best = profile.best;
   for (const button of document.querySelectorAll('.trail')) {
-    const grade = button.dataset.grade;
+    const grade = recordKey(button.dataset.grade, profile.pace, selectedMode);
     button.querySelector('.won')?.remove();
     if (medals[grade] || best[grade]) {
       const stamp = document.createElement('span'); stamp.className = 'won';
@@ -153,7 +160,7 @@ function badges() {
     }
   }
 }
-badges();
+const league = leagueLobby({ modal, closeDialog, write, medals, best, start, badges });
 
 function modal(title, body, graphic, actions, canClose = true) {
   const box = $('dialog-body');
@@ -163,6 +170,7 @@ function modal(title, body, graphic, actions, canClose = true) {
   for (const [label, style, fn] of actions) {
     const b = document.createElement('button'); b.className = style; b.textContent = label; b.onclick = fn; box.querySelector('.dialog-actions').append(b);
   }
+  dialog.scrollTop = 0;
   if (canClose) box.querySelector('.close').onclick = closeDialog;
   if (!dialog.open) dialog.showModal();
   box.querySelector('.dialog-actions button')?.focus({ preventScroll: true });
@@ -175,8 +183,8 @@ function closeDialog() {
 dialog.addEventListener('cancel', e => { e.preventDefault(); closeDialog(); });
 function guide() {
   modal('Match guide', '<ol class="instructions">' +
-    '<li>' + icon('snow') + '<div><b>Pack snow with math</b>Solve to pack 3–5 snowballs and repair your wall. Two first-try answers in a row raise the difficulty tier, and harder tiers pack more snow. A tier-3 answer on the first try adds an ice ball.</div></li>' +
-    '<li>' + icon('target') + '<div><b>Aim, then choose your arc</b>Aim with the mouse or your finger. A quick click or tap throws a flat fastball. Hold to loft a lob over a snow wall, and watch the dotted arc. Crosswind bends every throw, and lobs bend the most. Lead a rival who is running.</div></li>' +
+    '<li>' + icon('snow') + '<div><b>Pack snow with math</b>Solve to pack 3–5 snowballs and repair your wall. Two first-try answers in a row raise the difficulty tier, and harder tiers pack more snow. Five first tries unlock five quick throws. A tier-3 answer on the first try adds an ice ball.</div></li>' +
+    '<li>' + icon('target') + '<div><b>Aim, then choose your arc</b>Aim with the mouse or your finger. A quick click or tap throws a flat fastball. Hold to lob. The diamond shows wind drift. Release on green for a perfect tag. Crosswind bends every throw, and lobs bend the most. Lead a rival who is running.</div></li>' +
     '<li>' + icon('flag') + '<div><b>Break walls, counter windups</b>Fastballs chip rival walls apart. Rivals patch them while they hide. Tag a rival during their windup to counter for bonus points and stop the throw. Knock out all three to win the round; they come back faster for rounds two and three.</div></li>' +
     '<li>' + icon('duck') + '<div><b>Stay in the match</b>Hold Duck (Space or S) to hide behind your wall, or switch lanes with A/D or the arrow buttons. Rivals who see you duck will pound your wall until it breaks.</div></li>' +
     '</ol><p class="keys"><kbd>R</kbd> pack snow · <kbd>E</kbd> arm ice ball · <kbd>1</kbd>–<kbd>3</kbd> snap aim · <kbd>F</kbd> hold to throw · <kbd>Esc</kbd> pause</p>',
@@ -191,6 +199,8 @@ function notice(message = '', seconds = 2, tone = '') {
 function hud() {
   if (!match) return;
   $('score').textContent = match.score.toLocaleString();
+  $('pack').disabled = match.ammo >= MAX_AMMO || !!arena?.nextRound;
+  $('pack').title = match.ammo >= MAX_AMMO ? 'Pack is full' : 'Pack snow (R)';
   const balls = $('ammo-balls');
   const want = match.ammo + '|' + match.ice + '|' + (arena?.iceArmed ? 1 : 0);
   if (balls.dataset.key !== want) {
@@ -209,12 +219,21 @@ function hud() {
     $('game').style.setProperty('--frost', String(1 - match.lives / match.trail.lives));
   }
   const left = match.trail.rivals - match.down;
-  $('rivals-left').textContent = 'Round ' + match.round + '/' + match.rounds + ' · ' + left + ' left';
+  $('rivals-left').textContent = arena?.nextRound ? 'Round clear' :
+    match.mode === 'boss' ? 'Yeti · ' + arena.squad.rivals[0].hp + ' HP' :
+    match.mode === 'practice' ? left + ' targets left' :
+    (match.mode === 'survival' ? 'Wave ' : 'Round ') + match.round + '/' + match.rounds + ' · ' + left + ' left';
   const combo = match.combo >= 3 ? (match.combo >= 5 ? '×2' : '×1.5') : '';
   $('combo').hidden = !combo; $('combo').textContent = combo ? combo + ' streak' : '';
 }
 function fieldHud(a) {
+  const goal = $('objective');
+  const objective = match.mode === 'escape' ? 'Avalanche  ·  ' + Math.ceil(match.clock) + ' s' :
+    match.mode === 'fortress' ? 'Forts  ' + a.cover.map(f => Math.round(100 * f.integrity())+'%').join('  /  ') :
+    match.burst ? 'Rapid fire  ×' + match.burst : a.blizzard ? 'Blizzard  ·  ' + Math.ceil(a.blizzard) + ' s' : '';
+  if (goal.textContent !== objective) { goal.hidden = !objective; goal.textContent = objective; }
   const kmh = windSpeed(a.wind);
+  $('storm').style.opacity = String(match.mode === 'escape' ? 1 - Math.min(1,match.clock / 28) : a.blizzard ? .55 : 0);
   if ($('wind-speed').textContent !== String(kmh)) $('wind-speed').textContent = kmh;
   $('wind').style.setProperty('--wind', a.wind.toFixed(3));
   $('wind').dataset.dir = a.wind >= 0 ? 'right' : 'left';
@@ -228,17 +247,20 @@ const quizEl = $('quiz'), answerEl = $('answer');
 answerEl.readOnly = coarse;
 function focusAnswer() { if (!coarse) answerEl.focus({ preventScroll: true }); else $('question').focus({ preventScroll: true }); }
 function openSideline(reason = '') {
-  if (!match || match.phase === 'done') return;
+  if (!match || match.phase !== 'field' || arena.nextRound || match.ammo >= MAX_AMMO) return;
   match.openSideline();
   arena?.setDuck(false);
   showQuiz(reason);
 }
 function showQuiz(reason = '') {
   const q = match.question;
+  arena.setPacking(true);
+  $('controls').inert = true;
+  quizEl.scrollTop = 0;
   notice();
   $('game').classList.add('packing');
   quizEl.hidden = false;
-  $('quiz-standard').textContent = q.standard;
+  $('quiz-topic').title = q.standard;
   $('quiz-topic').textContent = q.topic;
   $('tier').innerHTML = [1, 2, 3].map(t => '<i class="' + (t <= q.tier ? 'on' : '') + '"></i>').join('') + '<span>Tier ' + q.tier + '</span>';
   $('tier').setAttribute('aria-label', 'Difficulty tier ' + q.tier + ' of 3');
@@ -248,14 +270,14 @@ function showQuiz(reason = '') {
   if (q.challenge && match.attempts === 0 && !reason) chirp('challenge');
   $('quiz-reason').textContent = q.challenge
     ? (match.attempts === 0 ? 'A tougher one. Get it on the first try and the yeti smashes up to three rival walls and sends you their snow.' : 'The yeti dozed off, but the snowballs are still yours. It will give you another chance soon.')
-    : reason || (match.solved ? 'Solve to pack more snow. The court is paused.' : 'Solve to pack your first snowballs. The court is paused while you work.');
+    : reason || (match.solved ? 'Court paused. Solve to refill and repair.' : modes[match.mode][1]);
   $('question').textContent = q.prompt;
   $('quiz-art').textContent = q.art || ''; $('quiz-art').hidden = !q.art;
   quizEl.classList.toggle('young', !!match.trail.tap);
   $('read-aloud').hidden = !canSpeak || match.trail.grade > 3;
   $('question').classList.toggle('word-problem', q.prompt.length > 34);
-  const reward = snowballsFor(q.tier) - match.attempts;
-  $('quiz-reward').innerHTML = '<b>+' + Math.max(1, reward) + '</b> snowballs' + (match.attempts === 0 && q.tier === 3 ? ' + <b class="ice-word">ice ball</b>' : '') + (q.challenge && match.attempts === 0 ? ' + <b class="yeti-word">the yeti</b>' : ' · wall repaired');
+  rewardPreview(q);
+  $('model').hidden = true;
   $('hint').textContent = ''; $('steps').hidden = true; $('steps').innerHTML = '';
   $('next-problem').hidden = true;
   $('leave-sideline').hidden = match.ammo < 1;
@@ -279,16 +301,53 @@ function showQuiz(reason = '') {
   focusAnswer();
   if (match.trail.reads) say(q.prompt);
 }
+// Small visual hints for fraction pairs and early addition or subtraction.
+function showModel(q) {
+  const model=$('model');
+  model.replaceChildren();
+  const pair=q.prompt.match(/^(\d+)\/(\d+)\s*([+−×÷-])\s*(\d+)\/(\d+)/);
+  const sum=q.prompt.match(/^(\d+)\s*([+−-])\s*(\d+)\s*=/);
+  function row(n,d) {
+    const el=document.createElement('div');
+    el.setAttribute('aria-label',n+' of '+d);
+    for (let k=0;k<d;k++) {
+      const unit=document.createElement('i');
+      if (k<n) unit.className='filled';
+      el.append(unit);
+    }
+    model.append(el);
+  }
+  if (pair && +pair[1]<=+pair[2] && +pair[4]<=+pair[5] && Math.max(+pair[2],+pair[5])<=16) {
+    row(+pair[1],+pair[2]); row(+pair[4],+pair[5]);
+  } else if (sum && +sum[1]<=10 && +sum[3]<=10) {
+    row(+sum[1],10); row(+sum[3],10);
+  }
+  model.hidden=!model.childElementCount;
+}
+function rewardPreview(q) {
+  const first = !match.attempts;
+  const count = Math.min(MAX_AMMO-match.ammo, snowballsFor(q.tier) - (q.challenge ? 0 : match.attempts));
+  const ice = first && match.ice < 3 && (q.tier === 3 || (match.mathStreak + 1) % 3 === 0);
+  $('quiz-reward').innerHTML = '<span class="reward-pile">' + '<i></i>'.repeat(count) + '</span>+' + count + ' snow' +
+    (ice ? ' · Ice ball' : '') + (q.challenge && first ? ' · Yeti' : '') +
+    (first && (match.mathStreak + 1) % 5 === 0 ? ' · Rapid fire' : '');
+}
 function submit(text, button) {
   if (!match || match.phase !== 'math' || paused || !String(text).trim()) return;
   const q = match.question;
   const res = match.submit(String(text));
+  if (res.correct || res.reveal) {
+    creditSkill(league.current(),q,!!res.reward?.first);
+    league.save();
+  }
   if (!res.correct) {
     chirp('wrong');
     quizEl.classList.remove('shake'); void quizEl.offsetWidth; quizEl.classList.add('shake');
     if (button) button.disabled = true;
+    showModel(q);
     if (res.reveal) {
       quizEl.classList.add('reveal');
+      $('leave-sideline').hidden = true;
       $('hint').textContent = 'Here is one way to solve it. The answer is ' + answerLabel(q) + '.';
       $('steps').innerHTML = q.steps.map(s => '<li>' + s + '</li>').join(''); $('steps').hidden = false;
       $('next-problem').hidden = false; $('answer-form').hidden = true; $('keypad').hidden = true; $('choices').hidden = true;
@@ -298,9 +357,9 @@ function submit(text, button) {
       $('hint').textContent = 'Not quite. ' + q.hint;
       if (match.trail.reads) say($('hint').textContent);
       if (q.challenge) $('quiz-reason').textContent = 'The yeti dozed off, but the snowballs are still yours. It will give you another chance soon.';
-      answerEl.select?.();
-      const reward = snowballsFor(q.tier) - match.attempts;
-      $('quiz-reward').innerHTML = '<b>+' + Math.max(1, reward) + '</b> snowballs · wall repaired';
+      answerEl.value = '';
+      if (!button) focusAnswer();
+      rewardPreview(q);
     }
     return;
   }
@@ -309,8 +368,9 @@ function submit(text, button) {
   if (r.ice) setTimeout(() => chirp('ice'), 220);
   if (r.tierChange > 0) setTimeout(() => chirp('tier'), 420);
   const mended = arena.repairCover();
-  closeQuiz();
+  closeQuiz(true);
   const parts = ['+' + r.snowballs + ' snowballs'];
+  if (r.rapid) parts.push('Rapid fire ×5');
   if (mended) parts.push('rebuilding your wall');
   if (r.ice) parts.push('<b class="ice-word">+1 ice ball</b>');
   if (r.bonus) parts.push('+' + r.bonus + ' pts');
@@ -319,16 +379,19 @@ function submit(text, button) {
     const bonus = match.yetiBonus();
     notice('<b>YETI!</b> Challenge solved · +' + bonus + ' pts', 3.2, 'good');
     chirp('roar');
-  } else notice(parts.join(' · '), 2.4, 'good');
+  } else if (!match.shots && match.solved === 1) {
+    notice(match.mode === 'boss' ? 'Lead the yeti. Duck when it turns!' : 'Tap to throw · Hold for a lob', 3, 'good');
+  } else notice(parts.join(' · '), 2.1, 'good');
   hud();
 }
-function closeQuiz() {
+function closeQuiz(earned = false) {
+  $('controls').inert = false;
   quizEl.hidden = true; $('game').classList.remove('packing'); hush();
-  arena?.resupply();
+  arena?.resupply(earned);
 }
 $('answer-form').onsubmit = e => { e.preventDefault(); submit(answerEl.value); };
 $('next-problem').onclick = () => { match.skip(); showQuiz('New problem. You have got this.'); };
-$('leave-sideline').onclick = () => { if (match.ammo > 0) { match.phase = 'field'; closeQuiz(); } };
+$('leave-sideline').onclick = () => { if (match.ammo > 0 && match.attempts < 2) { match.phase = 'field'; closeQuiz(); } };
 for (const key of document.querySelectorAll('#keypad button')) {
   key.onclick = () => {
     const k = key.dataset.key;
@@ -362,47 +425,64 @@ $('pack').onclick = () => { if (isActive()) openSideline(match.ammo ? 'Packing e
 function finish(won) {
   if (finishing) return;
   finishing = 1;
+  const replay = won && arena.replayWinner();
+  if (replay) {
+    $('game').classList.add('replay');
+    notice('Winning throw  •  Replay', 2);
+  }
   setTimeout(() => {
     paused = true; if (arena) arena.paused = true;
     stopAmbience();
     $('controls').hidden = quizEl.hidden = true; notice();
     const medal = resultMedal(match), grade = match.trail.grade, rank = ['Bronze', 'Silver', 'Gold'];
-    const record = match.score > (best[grade] || 0);
-    if (record) { best[grade] = match.score; write('best', JSON.stringify(best)); }
-    if (medal && rank.indexOf(medal) > rank.indexOf(medals[grade])) { medals[grade] = medal; write('medals', JSON.stringify(medals)); }
-    badges();
+    const key = match.trail.stop == null ? recordKey(grade, league.current().pace, match.mode) : 'cup/'+grade+'/'+match.trail.stop;
+    const report = recordResult(league.current(),match);
+    const record = match.score > (best[key] || 0);
+    if (record) best[key] = match.score;
+    if (medal && rank.indexOf(medal) > rank.indexOf(medals[key])) medals[key] = medal;
+    league.render();
     chirp(won ? 'win' : 'lose');
     const accuracy = Math.round(100 * match.accuracy), mathRate = Math.round(100 * match.mathRate);
-    const next = medal === 'Gold' ? 'Gold takes 60% accuracy, at least one counter, and 75% first-try math. You did all three.'
+    const next = match.mode === 'practice' ? 'Practice gold takes 60% accuracy and 75% first-try math.' : medal === 'Gold' ? 'Gold takes 60% accuracy, at least one counter, and 75% first-try math. You did all three.'
       : 'For gold, win with 60% throwing accuracy, at least one windup counter, and 75% of problems solved first try.';
-    modal(won ? (medal + ' medal') : 'Knocked out',
-      '<p class="result-line">' + match.trail.name + ' · ' + (won ? 'all ' + match.rounds + ' rounds won' : 'reached round ' + match.round + ' of ' + match.rounds) + ' · ' + match.knockouts + ' knockouts</p>' +
+    const end = match.mode === 'escape' && !match.clock ? 'Avalanche caught up' :
+      match.mode === 'fortress' && match.lives ? 'Fort breached' : 'Knocked out';
+    const advice = match.mode === 'fortress' ? 'Pack snow between attacks to repair damaged walls.' :
+      match.mode === 'escape' ? 'Tag rivals to gain time. The clock stops when you pack snow.' :
+      'Duck behind your wall when a rival winds up, and switch lanes once it starts to crumble.';
+    modal(won ? (medal + ' medal') : end,
+      '<p class="result-line">' + match.trail.name + ' · ' + (won ? (match.rounds === 1 ? 'match won' : 'all ' + match.rounds + ' rounds won') : 'reached round ' + match.round + ' of ' + match.rounds) + ' · ' + match.knockouts + ' knockouts</p>' +
       '<div class="final-score"><small>' + (record ? 'New best score' : 'Score') + '</small><b>' + match.score.toLocaleString() + '</b>' + (won && match.lifeBonus ? '<span>includes +' + match.lifeBonus + ' for hits left</span>' : '') + '</div>' +
       '<div class="result-stats"><span><b>' + accuracy + '%</b>Throwing</span><span><b>' + match.bestCombo + '</b>Best streak</span><span><b>' + match.counters + '</b>Counters</span><span><b>' + match.dodges + '</b>Dodges</span></div>' +
       '<div class="result-stats"><span><b>' + match.solved + '</b>Solved</span><span><b>' + mathRate + '%</b>First try</span><span><b>' + match.tier + '</b>Tier reached</span><span><b>' + match.blocks + '</b>Blocks</span></div>' +
-      '<p>' + (won ? next : 'Duck behind your wall when a rival winds up, and switch lanes once it starts to crumble. Solving problems repairs it.') + '</p>',
-      won ? 'trophy' : 'flag', [['Rematch', 'action', () => start(grade)], ['Choose arena', 'secondary', lobby]], false);
-  }, won ? 1400 : 900);
+      '<p class="earned">+' + report.xp + ' XP ' + (report.daily ? ' · Daily complete' : '') + report.awards.map(n=>' · '+n).join('') + '</p>' +
+      '<p>' + (won ? next : advice) + '</p>',
+      won ? 'trophy' : 'flag', [[match.trail.stop == null ? 'Rematch' : won ? 'Next stop' : 'Try again', 'action', () => start(grade,match.trail.stop == null ? undefined : league.current().stage)], ['Choose arena', 'secondary', lobby]], false);
+  }, replay ? 1920 : won ? 1000 : 900);
 }
 
 // ------------------------------------------------------------------ arena events
 function events() {
   return {
     canAct: isActive,
+    rapid: () => match.burst > 0,
+    danger: () => match.trail.limit ? 1 - Math.min(1,match.clock / 35) : 0,
     ammo: () => match?.ammo || 0,
     takeBall: ice => { const kind = match.throwBall(ice); hud(); return kind; },
     thrown: charge => chirp('throw', charge),
     empty: () => { notice('Out of snow. Press R or Pack snow to make more.', 1.8, 'warn'); },
     landed: result => {
-      const info = match.land(result); hud();
+      const info = match.land(result);
+      if (!info) return null;
+      hud();
       if (result.out) {
         const left = match.trail.rivals - match.down;
-        notice(left ? '<b>' + ['Riley', 'Alex', 'Kai'][result.rival] + ' is out!</b> ' + left + ' to go' : '<b>Clean sweep!</b>', 2.2, 'good');
+        notice(left ? '<b>' + arena.names[result.rival] + ' is out!</b> ' + left + ' to go' : '<b>Clean sweep!</b>', 2.2, 'good');
         chirp('out');
       } else if (result.counter) notice('<b>Counter!</b> Throw stopped', 1.4, 'good');
       if (info.round) {
-        arena.startRound(info.round);
-        notice('<b>Round ' + (info.round - 1) + ' clear!</b> +' + points.round + ' pts · two hits back', 2.8, 'good');
+        arena.startRound(info.round,info.blizzard); hud();
+        notice('<b>Round ' + (info.round - 1) + ' clear!</b> +' + points.round + ' pts' + (info.blizzard ? ' · Blizzard earned!' : ''), 2.8, 'good');
         setTimeout(() => chirp('tier'), 350);
       }
       if (match.phase === 'done') finish(true);
@@ -411,7 +491,7 @@ function events() {
     sound: name => chirp(name),
     yetiSmash: name => { chirp('smash'); notice('<b>YETI!</b> ' + name + '\u2019s wall is gone', 1.6, 'good'); },
     yetiSnow: () => { match.yetiSnow(1); chirp('click'); hud(); },
-    warn: name => { notice('<b>' + name + '</b> is winding up. Duck, dodge, or counter!', 1.6, 'warn'); chirp('warn'); },
+    warn: () => chirp('warn'),
     rivalThrew: () => chirp('throw', .2),
     rebuilt: name => { if (noticeLife <= 0) notice(name + ' patched their wall', 1.2); },
     rivalOut: () => {},
@@ -422,12 +502,15 @@ function events() {
       chirp('challenge'); hud();
     },
     incoming: kind => {
+      if (kind === 'fallen' && match.mode === 'fortress') {
+        match.lose(); notice('Fort breached!', 1, 'warn'); finish(false); return;
+      }
       if (kind === 'hit') {
         match.tagged(); chirp('hit'); hud();
         $('game').classList.remove('hurt'); void $('game').offsetWidth; $('game').classList.add('hurt');
         if (match.phase === 'done') { notice('<b>Frozen out!</b>', 2, 'warn'); finish(false); }
         else notice('<b>Hit!</b> ' + match.lives + (match.lives === 1 ? ' hit' : ' hits') + ' left', 1.5, 'warn');
-      } else if (kind === 'blocked' || kind === 'breach') {
+      } else if (kind === 'blocked' || kind === 'breach' || kind === 'fallen') {
         chirp('blocked');
         notice(kind === 'breach' ? 'Your wall is cracking. Change lanes or pack snow to repair it.' : 'Your wall took it', 1.3);
       } else if (kind === 'dodge') { match.dodge(); chirp('dodge'); notice('Dodged +25', 1, 'good'); hud(); }
@@ -439,9 +522,13 @@ function events() {
         ambience.gain.gain.value += (level - ambience.gain.gain.value) * Math.min(1, dt * 2);
         ambience.filter.frequency.value = 380 + Math.abs(a.wind) * 900;
       }
+      if (isActive() && !a.nextRound) {
+        match.tick(dt);
+        if (match.phase === 'done') { notice('The avalanche caught up!', 1, 'warn'); finish(false); }
+      }
       fieldHud(a);
       // Out of snow and nothing in the air: head to the sideline.
-      if (isActive() && match.ammo === 0 && !a.shots.length) {
+      if (isActive() && !a.nextRound && match.ammo === 0 && !a.shots.length && !a.gifts.length) {
         emptyTimer += dt;
         if (emptyTimer > .7) { emptyTimer = 0; openSideline('Out of snow. Solve to pack more. The court is paused.'); }
       } else emptyTimer = 0;
@@ -449,58 +536,72 @@ function events() {
   };
 }
 
-async function start(grade) {
+async function start(grade, stop) {
   if (loading) return;
   loading = true;
   const launcher = document.activeElement; if (launcher?.closest('#lobby')) lastLauncher = launcher;
+  $('launch').hidden = false; $('lobby').inert = true;
   try {
     launcher?.setAttribute('aria-busy', 'true');
-    const art = await loadArt(grade);
+    const venue = stop ?? grade;
+    const art = await loadArt(venue);
     if (dialog.open) dialog.close();
     paused = false; finishing = 0; arena?.dispose(); arena = null;
-    match = new Match(trails.find(t => t.grade === grade));
+    const player = league.current();
+    player.grade = grade;
+    league.render();
+    const trail = course(trails[grade], stop == null ? league.mode : route[stop], player.pace);
+    trail.stop = stop;
+    trail.location = venue;
+    trail.name = trails[venue].name;
+    $('game').dataset.grade = venue;
+    $('game').style.setProperty('--lens',['#ff9941','#68eaff','#bf92fd'][player.goggles]);
+    trail.color = gear[player.kit][1];
+    match = new Match(trail, Math.random, {rounds:trail.rounds, challenges:!['boss','practice'].includes(trail.mode)});
+    $('objective').hidden = true; $('objective').textContent = '';
+    $('storm').style.opacity = '0';
+    $('round-banner').hidden = true;
+    $('game').dataset.mode = match.mode;
+    emptyTimer=0;
     $('lobby').hidden = true; $('game').hidden = false; document.body.classList.add('in-game');
     $('controls').hidden = false;
-    $('game-grade').textContent = gradeName(grade).toUpperCase(); $('game-name').textContent = match.trail.name;
-    $('wind').hidden = grade < 2; write('grade', grade);
-    $('game').classList.remove('hurt');
+    $('game-grade').textContent = gradeName(grade).toUpperCase(); $('game-name').textContent = match.mode === 'classic' ? match.trail.name : modes[match.mode][0];
+    $('wind').hidden = trail.speed < 2; write('grade', grade);
+    $('game').classList.remove('hurt','replay');
     arena = new Arena($('scene'), $('overlay'), match.trail, events(), art);
     hud(); chirp('click'); startAmbience();
-    if (new URLSearchParams(location.search).has('debug')) window.__snowball = { arena, match };
+    if (new URLSearchParams(window.location.search).has('debug')) window.__snowball = { arena, match };
     showQuiz();
   } catch (error) {
     console.error(error); lobby();
     const webgl = /webgl|context/i.test(String(error?.message));
     modal('The arena could not open', '<p>' + (webgl ? 'This game needs WebGL graphics. Turn on hardware acceleration in your browser settings, or try another browser.' : 'Reload the page and try opening the arena again.') + '</p>', 'map', [['Back to arenas', 'action', closeDialog]]);
-  } finally { loading = false; document.querySelector('[aria-busy="true"]')?.removeAttribute('aria-busy'); }
+  } finally { $('lobby').inert = false; $('launch').hidden = true; loading = false; document.querySelector('[aria-busy="true"]')?.removeAttribute('aria-busy'); }
 }
 function lobby() {
   if (dialog.open) dialog.close();
+  league.render();
   arena?.dispose(); arena = null; match = null; paused = false; finishing = 0; stopAmbience(); hush();
   $('game').hidden = true; $('lobby').hidden = false; document.body.classList.remove('in-game');
   (lastLauncher || $('quick-play')).focus({ preventScroll: true });
 }
 function pause() {
   if (!match || match.phase === 'done' || paused || finishing) return;
-  paused = true; arena.paused = true; arena.setDuck(false); hush();
+  paused = true; arena.paused = true; arena.onCancel(); held.clear(); arena.setDuck(false); hush();
   modal('Time out', '<p>Your match at ' + match.trail.name + ' is paused.</p>', 'pause', [['Resume', 'action', closeDialog], ['Match guide', 'secondary', guide], ['Leave arena', 'secondary', lobby]]);
 }
 $('pause').onclick = pause;
-// Play now goes back to the arena played last, or grade 4 the first time.
-$('quick-play').onclick = () => {
-  let grade = 4;
-  try { const last = localStorage.getItem('frostpeak.grade'); if (last !== null && trails.some(t => t.grade === Number(last))) grade = Number(last); } catch {}
-  start(grade);
-};
-for (const b of document.querySelectorAll('.trail')) b.onclick = () => start(Number(b.dataset.grade));
 document.addEventListener('visibilitychange', () => { if (document.hidden && match && !dialog.open) pause(); });
 
 const held = new Set();
 document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || !match || dialog.open) return;
   if (e.key === 'Escape') { e.preventDefault(); pause(); return; }
+  if (e.defaultPrevented || (e.target.closest?.('button,select,a') && ['Enter',' '].includes(e.key))) return;
   if (match.phase === 'math') {
-    if (e.target === answerEl) return;
+    if (e.target === answerEl && !answerEl.readOnly) return;
+    if (coarse && !$('keypad').hidden && e.key === 'Enter') { e.preventDefault(); submit(answerEl.value); return; }
+    if (coarse && !$('keypad').hidden && e.key === 'Backspace') { e.preventDefault(); answerEl.value = answerEl.value.slice(0,-1); return; }
     if (/^[0-9./ -]$/.test(e.key) && $('keypad').hidden === false) { answerEl.value += e.key === '-' ? '−' : e.key; e.preventDefault(); }
     return;
   }

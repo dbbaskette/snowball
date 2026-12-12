@@ -34,6 +34,7 @@ export class Rival {
   constructor(index, rules, rng = Math.random) {
     Object.assign(this, { index, rules, rng });
     this.hp = rules.hp;
+    this.style = ['runner', 'builder', 'trickster'][index];
     this.state = 'hide';
     this.timer = .6 + rng() * 1.4;
     this.offset = 0;          // meters left/right of the wall centre
@@ -52,7 +53,11 @@ export class Rival {
   set(state, timer) { this.state = state; this.timer = timer; }
   startThrow(sideX) {
     if (this.out || !['hide', 'peek'].includes(this.state)) return false;
-    if (sideX && this.rng() < this.rules.strafe) { this.side = sideX; this.set('step', .42); }
+    // Riley breaks for a gap. Kai sometimes fakes a peek before committing.
+    const chance = this.rules.strafe * [1.9, .35, 1][this.index];
+    if (this.style === 'trickster' && this.rules.aimError < 1.5 && this.rng() < .48) {
+      this.set('fake', .62);
+    } else if (sideX && this.rng() < chance) { this.side = sideX; this.set('step', .42); }
     else this.set('windup', this.rules.windup);
     return true;
   }
@@ -85,6 +90,10 @@ export class Rival {
         targetCover = 0; this.hidden = 0;
         if (this.timer <= 0) this.set('hide', 1 + this.rng() * 1.6);
         break;
+      case 'fake':
+        targetCover = this.timer > .32 ? 0 : 1;
+        if (this.timer <= 0) { this.set('windup', r.windup); events.push({ type: 'windup', rival: this }); }
+        break;
       case 'step':
         targetCover = 0; targetOffset = this.side; this.frame = 2; this.hidden = 0;
         if (this.timer <= 0) { this.set('windup', r.windup); events.push({ type: 'windup', rival: this }); }
@@ -108,9 +117,9 @@ export class Rival {
     }
     const ease = 1 - Math.exp(-dt * (this.state === 'flinch' ? 14 : 10));
     this.cover += (targetCover - this.cover) * ease;
-    const moveRate = this.moving ? 1 - Math.exp(-dt * 7) : ease;
+    const moveRate = this.moving ? 1 - Math.exp(-dt * (this.index === 0 ? 10 : 7)) : ease;
     this.offset += (targetOffset - this.offset) * moveRate;
-    if (this.state === 'hide' && this.hidden >= r.rebuild) { this.hidden = 0; events.push({ type: 'rebuild', rival: this }); }
+    if (this.state === 'hide' && this.hidden >= r.rebuild * (this.style === 'builder' ? .53 : 1)) { this.hidden = 0; events.push({ type: 'rebuild', rival: this }); }
   }
 }
 
@@ -130,7 +139,7 @@ export class Squad {
   update(dt, { canThrow = true, sideX = () => 1.5 } = {}) {
     const events = [];
     for (const r of this.rivals) r.update(dt, events);
-    const busy = this.rivals.some(r => ['step', 'windup', 'release'].includes(r.state));
+    const busy = this.rivals.some(r => ['step', 'fake', 'windup', 'release'].includes(r.state));
     const free = !busy || this.chain;
     if (canThrow && free) this.cooldown -= dt;
     if (canThrow && free && this.cooldown <= 0) {

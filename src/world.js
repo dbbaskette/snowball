@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
+import { dressCourse } from './alpine.js';
 import { Puppet, makeKit } from './puppet.js';
 
 // ---------------------------------------------------------------- art loading
@@ -333,7 +334,8 @@ export class World {
     this.footprints();
 
     this.scenery();
-    this.snowfall(mobile ? 260 : 520);
+    this.lift = dressCourse(this, rand(21 + trail.grade));
+    this.snowfall(mobile ? 580 : 1050);
     this.effects();
     this.players();
   }
@@ -432,6 +434,7 @@ export class World {
       fragmentShader: `uniform sampler2D map; varying float vAlpha;
         void main(){ vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(1.0, 1.0, 1.0, t.a * vAlpha); }`
     }));
+    this.flakeCount = count;
     this.flakes = new T.Points(geo, mat); this.flakes.frustumCulled = false; this.scene.add(this.flakes);
   }
 
@@ -467,7 +470,7 @@ export class World {
     const dots = 26, dgeo = this.own(new T.BufferGeometry());
     this.previewPos = new Float32Array(dots * 3);
     dgeo.setAttribute('position', new T.BufferAttribute(this.previewPos, 3));
-    this.preview = new T.Points(dgeo, this.own(new T.PointsMaterial({ size: .075, map: this.own(new T.CanvasTexture(softDot(64, .5))), transparent: true, opacity: .8, depthWrite: false, color: '#ffffff', fog: false })));
+    this.preview = new T.Points(dgeo, this.own(new T.PointsMaterial({ size: .075, map: this.own(new T.CanvasTexture(softDot(64, .5))), transparent: true, opacity: 1, depthWrite: false, color: '#ff8a28', toneMapped:false, fog: false })));
     this.preview.frustumCulled = false; this.preview.visible = false; this.preview.renderOrder = 6; this.scene.add(this.preview);
   }
 
@@ -515,7 +518,8 @@ export class World {
   addWall(fort, { near = false } = {}) {
     const depth = near ? .42 : .48;
     const geo = this.own(blockGeometry(fort.blockW * .97, fort.blockH * .95, depth, fort.x * 3 + fort.z));
-    const mesh = new T.InstancedMesh(geo, this.packed, fort.columns * fort.rows);
+    const mesh = this.own(new T.InstancedMesh(geo, this.packed, fort.columns * fort.rows));
+    mesh.frustumCulled = false;
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.instanceColor = new T.InstancedBufferAttribute(new Float32Array(fort.columns * fort.rows * 3), 3);
     this.scene.add(mesh);
@@ -527,7 +531,10 @@ export class World {
     return view;
   }
   placeWall(view, dt) {
-    const { fort, mesh } = view, d = this.dummy, color = new T.Color();
+    const { fort, mesh } = view;
+    if (dt && !view.moving && view.version === fort.version) return;
+    view.version = fort.version; view.moving = false;
+    const d = this.dummy, color = new T.Color();
     const r = id => hash3(id * 1.7, fort.x, 3.3);
     let i = 0;
     const seen = new Set();
@@ -539,6 +546,7 @@ export class World {
       s.y = dt ? T.MathUtils.damp(s.y, targetY, 9, dt) : targetY;
       if (s.y > targetY) s.y = Math.max(targetY, s.y - dt * 1.8);
       s.grow = Math.min(1, s.grow + dt * 3.2);
+      if (s.grow < 1 || Math.abs(s.y - targetY) > .002) view.moving = true;
       const cracked = block.hp < fort.maxHp, k = r(block.id);
       const stagger = (row % 2 ? 1 : -1) * fort.blockW * .12 * (column === 0 ? 0 : column === fort.columns - 1 ? 0 : 1);
       d.position.set(fort.left + (column + .5) * fort.blockW + stagger + (k - .5) * .05, s.y - (cracked ? .03 : 0), fort.z + (r(block.id + 9) - .5) * .07);
@@ -547,7 +555,7 @@ export class World {
       d.scale.set(shrink * g * (.95 + k * .1), shrink * g * (.92 + r(block.id + 7) * .12), shrink * g * (.94 + r(block.id + 1) * .1));
       d.updateMatrix(); mesh.setMatrixAt(i, d.matrix);
       const tone = .9 + k * .1;
-      color.setRGB(tone * (cracked ? .8 : .985), tone * (cracked ? .86 : .99), tone * (cracked ? .96 : 1)); mesh.setColorAt(i, color);
+      color.setRGB(tone * (cracked ? .42 : .985), tone * (cracked ? .69 : .99), tone * (cracked ? .96 : 1)); mesh.setColorAt(i, color);
       i++;
     }));
     for (const id of view.state.keys()) if (!seen.has(id)) view.state.delete(id);
@@ -600,10 +608,25 @@ export class World {
     a.splat.rotation.z = Math.random() * 6; a.splat.scale.setScalar(.01);
   }
 
+  addTarget(parent) {
+    for (const [i, color] of [0xf4531b,0xffffff,0x153653,0xffb243].entries()) {
+      const ring = new T.Mesh(this.own(new T.CircleGeometry(.36 - i*.094,32)),
+        this.own(new T.MeshBasicMaterial({color, toneMapped:false})));
+      ring.position.set(0,1.06,.36+i*.008);parent.add(ring);
+    }
+  }
+  weather(mode, blizzard, danger, dt, calm) {
+    const storm = Math.max(danger, blizzard ? 1 : 0, mode === 'survival' ? .72 : 0);
+    this.calm = calm;
+    this.scene.fog.density = this.look.fogDensity + .022 * storm;
+    this.flakes.geometry.setDrawRange(0, Math.round(this.flakeCount * (calm ? .12 : .52 + storm * .48)));
+    this.flakeUniforms.drift.value += calm ? 0 : dt * storm * 3.5;
+  }
   // ------------------------------------------------------------ per frame
   update(time, dt, wind, camera) {
-    this.flakeUniforms.time.value = time;
-    this.flakeUniforms.drift.value += dt * (wind * 1.8 + .12);
+    this.lift(time, this.calm);
+    this.flakeUniforms.time.value = this.calm ? 0 : time;
+    if (!this.calm) this.flakeUniforms.drift.value += dt * (wind * 1.8 + .12);
     for (const flag of this.flags) {
       const p = flag.geometry.attributes.position, rest = flag.userData.rest;
       for (let j = 0; j < p.count; j++) {

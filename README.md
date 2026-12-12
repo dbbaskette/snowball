@@ -4,20 +4,37 @@
 
 **[Play the Alpine Math League](https://dbbaskette.github.io/snowball/)**
 
-A first-person HTML and Three.js snowball match for kindergarten to grade 6. Solve a math problem to pack snowballs, then aim through a crosswind at three rivals hiding behind snow-block walls. Knock all three out and they come back faster: win three rounds before they land five hits on you.
+A first-person HTML and Three.js snowball game for kindergarten through grade 6. The goal is to make grade-appropriate math part of a winter sports match that students can play on a phone, tablet or computer. Solve to earn snowballs, read the wind and time a throw.
+
+## Pick a match
+
+Choose a math grade on the title screen. The flag button next to Play opens the mode and pace controls. **By grade** uses the settings in the arena table. **Chill**, **Sport** and **Expert** use the opponent speed, wind and aim help of grades 1, 4 and 6 respectively, while keeping your selected math grade. Optional Yeti questions can still preview a harder tier.
+
+| Mode | Goal |
+| --- | --- |
+| Showdown | Clear three rounds of three rivals before losing five lives. |
+| Target practice | Tag all three moving targets three times each without incoming throws. |
+| Fortress defense | Win two rounds while keeping every friendly wall standing. Solve to rebuild. |
+| Blizzard survival | Last five waves on the original five lives. |
+| Avalanche escape | Beat two rounds before time runs out. Each tag adds three seconds. The clock pauses for math. |
+| Yeti Mountain | Take eight points off a moving Yeti while avoiding giant snowballs. |
+
+**Alpine Cup** visits all seven venues with the selected math grade. Each win opens the next stop. Win the final to earn a cup and 50 XP. A rotating daily match grants 25 extra XP once per day.
+
+**Locker** offers three local players. Each has separate medals, best scores, topic results, badges and cup progress. Tags, counters and wins earn XP for new jacket colors. Pick goggles to change the aiming ring too. Results stay in browser storage on this device. Clearing site data removes local progress. In private or storage-restricted browsers progress may only last for the session.
 
 ## How a match works
 
-- **Aim freely.** A reticle follows the pointer. Tap or click for a fast, flat throw. Hold to charge a lob; a dotted arc shows the path in still air, and the wind gauge tells you how far to lead.
+- **Aim freely.** A reticle follows the pointer. Tap or click for a fast, flat throw. Hold to charge a lob; a dotted arc and diamond show the wind-adjusted path to the target plane. A wall can still stop the ball early. Release while the ring is green to earn 60 extra points on a tag.
 - **Break or clear the walls.** Each rival's wall is built from snow blocks that take two hits each and settle as the ones below are knocked out. Smash a gap with fast throws or drop a lob over the top. Rivals patch their walls while they hide.
-- **Read the rivals.** They peek, step out into the gaps, wind up, and throw one at a time. A hit during the windup is a counter: it stops the throw and scores extra. Moving targets and over-the-top hits also score bonuses, and consecutive hits build a combo.
+- **Read the rivals.** Riley dashes through gaps, Alex repairs cover faster and Kai sometimes fakes a peek. Watch the shrinking bar above a rival to time a counter. The first counter against each rival per round refunds a snowball if there is room. A hit during the windup is a counter: it stops the throw and scores extra. Moving targets and over-the-top hits also score bonuses, and consecutive hits build a combo.
 - **Defend yourself.** Hold Duck to drop behind your own wall, or change between three lanes, each with its own wall. A rival who sees you duck aims at the wall, and it crumbles block by block.
-- **Math is the supply line.** A correct answer packs 3, 4, or 5 snowballs depending on the difficulty tier, and patches your wall: the blocks go back up one by one as you step back onto the court. Each miss costs one snowball of the reward; the first miss gives a hint and the second shows the worked steps. Every problem is sized to solve in your head in a few seconds, so the level comes from the idea and not from long arithmetic. Problems get harder as you answer first try and ease off after misses. A tier 3 problem solved first try, or every third first-try answer in a row, earns an ice ball that does double damage. The court is paused while you work, and you can pack more snow at any time.
-- **Win three rounds.** Clear the rivals and they pop back up behind rebuilt walls with shorter windups, quicker throws and sharper aim. From round two a second rival sometimes throws right behind the first. Each round you win scores a bonus and gives two hits back.
-- **Call the yeti.** Once in every match, as your third or fourth problem, a tougher challenge comes up: one tier harder, or a first look at the next grade. Solve it on the first try and a yeti charges across the court, flattens one, two or all three rival walls (his pick, and he swerves round the ones he spares), and sends their snow to you as snowballs, with a 250-point bonus. Missing a challenge costs nothing, and another one comes round a couple of problems later until the yeti has had its run.
+- **Math is the supply line.** A correct answer packs 3, 4, or 5 snowballs depending on the difficulty tier, and patches your wall: the blocks go back up one by one as you step back onto the court. A miss on a regular question costs one snowball of the reward. The first miss gives a hint and the second shows worked steps. A skipped regular problem counts against first-try accuracy. Every problem is sized to solve in your head in a few seconds, so the level comes from the idea and not from long arithmetic. Problems get harder as you answer first try and ease off after misses. A tier 3 problem solved first try, or every third first-try answer in a row, earns an ice ball that does double damage. The court is paused while you work, including flights and timers. Pack up to nine snowballs. Five first tries in a row give five rapid throws.
+- **Win a Showdown.** Clear the rivals and they pop back up behind rebuilt walls with shorter windups, quicker throws and sharper aim. From round two a second rival sometimes throws right behind the first. Advancing gives a bonus and restores two lives, except in Survival. A damage-free round triggers five seconds of slower rivals in the next round. The winning flight replays unless reduced motion is enabled.
+- **Call the yeti.** Outside Yeti Mountain and Target practice, a tougher challenge appears on problem three or four. It steps up one tier or previews the next grade. Solve it on the first try and a yeti charges across the court, flattens one, two or all three rival walls (his pick, and he swerves round the ones he spares), and sends their snow to you as snowballs, with a 250-point bonus. Missing a challenge costs nothing, and another one comes round a couple of problems later until the yeti has had its run.
 - **Theme song.** "December Fortress", an original song written for the game, starts on your first tap, plays through the lobby and drops back while you are on the court or solving. Music has its own switch next to the sound button.
-- **Phones.** Held upright, a phone stands you half again closer to the rivals, and the view turns toward the side you are aiming at. Tap to throw fast, or press and drag to aim an arc with the reticle floating above your finger. Phones that can buzz give each hit a thump.
-- **Play for a medal.** Winning earns bronze. Silver needs 40% throwing accuracy and half the problems solved first try. Gold needs 60% accuracy, a windup counter, and 75% first try. Each arena keeps your best medal and score on the device.
+- **Phones.** In portrait, the camera turns toward your aim while the three lanes keep their spacing. Tap to throw fast, or press and drag to aim an arc with the reticle floating above your finger. Phones that can buzz give each hit a thump.
+- **Play for a medal.** Winning earns bronze. Silver needs 40% throwing accuracy and half the problems solved first try. Gold needs 60% accuracy, a windup counter, and 75% first try. Target practice waives the counter requirement. Each arena keeps your best medal and score on the device.
 
 ## Arenas
 
@@ -33,7 +50,7 @@ A first-person HTML and Three.js snowball match for kindergarten to grade 6. Sol
 
 Kindergarten to grade 3 are built for small hands: rivals wind up slowly, stay in view longer and aim badly, a throw that lands near a rival bends toward them, and in kindergarten and grade 1 every wall block falls in one hit. Kindergarten and grade 1 problems are read aloud, often come with pictures to count, and are answered by tapping one of four big buttons; grades 2 and 3 have a Read it button and type their answers.
 
-Every problem is tagged with its Common Core standard, which is shown above the problem. No problem is stored with fixed numbers: each problem type draws fresh numbers every time it is asked. [docs/math-levels.md](docs/math-levels.md) lists the built-in problem types by grade and tier.
+Every problem carries a standard code. Hover over the topic name to see it. No problem is stored with fixed numbers: each problem type draws fresh numbers every time it is asked. [docs/math-levels.md](docs/math-levels.md) lists the built-in problem types by grade and tier.
 
 ## Adding and changing problems
 
@@ -67,11 +84,13 @@ Add, edit or delete entries without touching the game's code. [problems/README.m
 
 With Node.js 18 or newer, run `npm start` and open the local URL it prints. No install or build step is needed. Any static HTTP server can serve the project. The graphics, fonts, and Three.js runtime are hosted with the game. The game needs WebGL.
 
-Run `npm test` for the question bank and problem files, flight and wall physics, rival behavior, scoring, and medals.
+Run `npm test` for the question bank and problem files, flight and wall physics, rival behavior, scoring, medals, mode rules and local progress.
+
+For browser tests install Playwright and Chromium separately, then run `node tools/playtest.cjs`. The script starts a loopback server on port 53328 and uses isolated browser contexts for six viewport and mode combinations. Pass mode keys such as `classic boss` to select a subset. Use `SHOTS` for an optional screenshot folder, `PLAYWRIGHT_PATH` for a local Playwright installation, `CHROMIUM_PATH` for a specific browser binary or `PLAY_URL` for a deployed game. Touch input is emulated. Full match checks advance the simulation in fixed steps through the debug hook.
 
 ## Artwork and libraries
 
-The built-in image generation tool produced the [title artwork](assets/alpine-circuit.webp), the [forest](assets/course-4.webp), [glacier](assets/course-5.webp), and [summit](assets/course-6.webp) panoramas, the [athlete photographs](assets/players.webp), the [packed-snow surface](assets/packed-snow.webp), and the [first-person glove](assets/glove.webp). The rivals are jointed three-dimensional figures built and animated in code: padded jackets, snow pants, mitts, and boots lit by the arena's sun and sky, under a true-to-size head: a hard-shell helmet with ear pads, mirrored goggles and their strap, each athlete's own face from their photograph on a modelled head, their hair, a neck gaiter, and the jacket's hood bunched at the collar. Spring-driven joints and planted-foot leg solving carry them through crouching, peeking, dashing, the windup and throw, flinches, and knockout tumbles. The yeti is built the same way: a sculpted face with a heavy brow, deep-set eyes that blink, a broad nose, gums and fangs, under a pelt of thousands of fine-haired locks that sag with gravity, stream behind it as it runs and ripple in the wind. Its charge is staged with a roar of breath, snow kicked up behind it, and a beat of slow motion and a ring of powder at every wall. The snow walls, drifts, snowfall, sparkle, and impact effects are generated in code, and throws, walls, and collisions run in world space.
+The built-in image generation tool produced the [title artwork](assets/alpine-circuit.webp), the [forest](assets/course-4.webp), [glacier](assets/course-5.webp), and [summit](assets/course-6.webp) panoramas, the [athlete photographs](assets/players.webp), the [packed-snow surface](assets/packed-snow.webp), and the [original glove reference](assets/glove.webp). The glove projects the original grip texture onto a shaped surface. A moving wrist and recolorable sleeve follow the player’s aim and charge. The 3D snowball launches from the grip. The snow-covered firs, moving gondolas and snow imprints are generated locally. The rivals are jointed three-dimensional figures built and animated in code: padded jackets, snow pants, mitts, and boots lit by the arena's sun and sky, under a true-to-size head: a hard-shell helmet with ear pads, mirrored goggles and their strap, each athlete's own face from their photograph on a modelled head, their hair, a neck gaiter, and the jacket's hood bunched at the collar. Spring-driven joints and planted-foot leg solving carry them through crouching, peeking, dashing, the windup and throw, flinches, and knockout tumbles. The yeti is built the same way: a sculpted face with a heavy brow, deep-set eyes that blink, a broad nose, gums and fangs, under a pelt of thousands of fine-haired locks that sag with gravity, stream behind it as it runs and ripple in the wind. Its charge is staged with a roar of breath, snow kicked up behind it, and a beat of slow motion and a ring of powder at every wall. The snow walls, drifts, snowfall, sparkle, and impact effects are generated in code, and throws, walls, and collisions run in world space.
 
 The [cabin](assets/course-0.webp), [sledding hill](assets/course-1.webp), [skating pond](assets/course-2.webp), and [ski slope](assets/course-3.webp) panoramas for kindergarten to grade 3 were generated one image at a time with an image model and cropped to the same 3:1 strip.
 

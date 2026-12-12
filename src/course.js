@@ -56,9 +56,11 @@ export function crossing(previous, next, depth) {
 let blockId = 0;
 // A snow wall is a row of stacked blocks. A block that breaks lets the blocks above it settle.
 export class Fort {
-  constructor({ x = 0, z = 0, columns = 4, rows = 3, blockW = .56, blockH = .36, hp = 2 } = {}) {
+  constructor({ x = 0, z = 0, columns = 4, rows = 3, blockW = .56, blockH = .36, hp = 2, profile } = {}) {
     Object.assign(this, { x, z, columns, rows, blockW, blockH, maxHp: hp });
-    this.stacks = Array.from({ length: columns }, () => Array.from({ length: rows }, () => this.newBlock()));
+    this.version = 0;
+    this.profile = profile || Array(columns).fill(rows);
+    this.stacks = this.profile.map(length => Array.from({ length }, () => this.newBlock()));
   }
   newBlock() { return { id: blockId++, hp: this.maxHp }; }
   get width() { return this.columns * this.blockW; }
@@ -79,6 +81,7 @@ export class Fort {
     const stack = this.stacks[c];
     const row = clamp(Math.floor(y / this.blockH), 0, stack.length - 1);
     const out = { broken: [], cracked: [], column: c, row };
+    this.version++;
     let left = amount, r = row;
     while (left > 0 && r >= 0 && r < stack.length) {
       const block = stack[r];
@@ -92,6 +95,7 @@ export class Fort {
   }
   // Knock the whole wall down at once. Returns the blocks that fell.
   flatten() {
+    this.version++;
     const fallen = this.blocks();
     this.stacks = this.stacks.map(() => []);
     return fallen;
@@ -101,22 +105,23 @@ export class Fort {
     this.stacks.forEach((stack, column) => stack.forEach((block, row) => list.push({ ...block, column, row })));
     return list;
   }
-  total() { return this.columns * this.rows * this.maxHp; }
+  total() { return this.profile.reduce((a,b) => a+b, 0) * this.maxHp; }
   integrity() { return this.stacks.reduce((sum, s) => sum + s.reduce((a, b) => a + b.hp, 0), 0) / this.total(); }
   // Heal the most damaged block, or add one to the shortest column.
   restoreOne() {
     let best = null;
     this.stacks.forEach(stack => stack.forEach(block => { if (block.hp < this.maxHp && (!best || block.hp < best.hp)) best = block; }));
-    if (best) { best.hp = this.maxHp; return { healed: best.id }; }
+    if (best) { this.version++; best.hp = this.maxHp; return { healed: best.id }; }
     let c = -1;
-    this.stacks.forEach((stack, i) => { if (stack.length < this.rows && (c < 0 || stack.length < this.stacks[c].length)) c = i; });
+    this.stacks.forEach((stack, i) => { if (stack.length < this.profile[i] && (c < 0 || stack.length < this.stacks[c].length)) c = i; });
     if (c < 0) return null;
+    this.version++;
     const block = this.newBlock();
     this.stacks[c].push(block);
     return { added: block.id, column: c, row: this.stacks[c].length - 1 };
   }
   // Any block missing or cracked?
-  get worn() { return this.stacks.some(stack => stack.length < this.rows || stack.some(block => block.hp < this.maxHp)); }
+  get worn() { return this.stacks.some((stack, i) => stack.length < this.profile[i] || stack.some(block => block.hp < this.maxHp)); }
   repair() {
     let changed = 0;
     while (this.restoreOne()) changed++;

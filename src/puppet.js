@@ -349,6 +349,9 @@ export class Puppet {
     const pat = Math.sin(t * 7.5) * .09 * c;
     g.lA = g.rA = lerp(.16, -.14, c); g.lF = g.rF = lerp(.3, 1.0, c); g.lE = lerp(.95, 1.45, c) + pat; g.rE = lerp(.95, 1.45, c) - pat;
     switch (s.state) {
+      case 'fake':
+        g.turn = -.38; g.lA = 1.55; g.lE = 1.1; g.headRoll = -.18;
+        break;
       case 'peek':
         g.headYaw = Math.sin(a * 3.2) * .5; g.tilt = Math.sin(a * 3.2 - .6) * .05; g.twist = Math.sin(a * 3.2 - .3) * .12;
         if (s.taunt) { g.rA = 2.3 + Math.sin(a * 10) * .3; g.rF = .15; g.rT = 1.57; g.rE = .5 + Math.sin(a * 10 + 1) * .35; g.hop = Math.abs(Math.sin(a * 8)) * .09; g.headRoll = .14; g.headYaw = 0; }
@@ -364,7 +367,7 @@ export class Puppet {
       case 'windup': {
         // Side-on to the target, weight on the back foot, throwing arm cocked, lead arm pointing at you.
         const load = Math.min(1, a / s.windup), e = load * load * (3 - 2 * load), shake = load > .6 ? Math.sin(a * 40) * .04 * (load - .6) / .4 : 0;
-        g.turn = -.5 * e; g.twist = -.28 * e; g.headYaw = .7 * e; g.headPitch = -.02; g.headRoll = -.08 * e;
+        g.hop = Math.sin(load * Math.PI) * .055; g.turn = -.64 * e; g.twist = -.28 * e; g.headYaw = .7 * e; g.headPitch = -.02; g.headRoll = -.08 * e;
         g.bow = .1 - .16 * e; g.curl = 0; g.tilt = .08 * e; g.hipX = -.03 * e; g.hipZ = -.08 * e; g.hipY -= .03 + .04 * e;
         g.stance = .3; g.lZ = -.2 * e; g.rZ = .16 * e;
         g.lA = 1.7 + .1 * e; g.lF = -.1 - .2 * e; g.lT = 1.35 + .35 * e + shake; g.lE = 1.5;
@@ -382,7 +385,7 @@ export class Puppet {
         break;
       }
       case 'flinch':
-        g.bow = -.22; g.curl = -.05; g.tilt = k.hitDir * .16; g.headYaw = k.hitDir * .5; g.headPitch = .25; g.hipZ = -.08;
+        g.hop = Math.sin(Math.min(1, a * 4) * Math.PI) * .14; g.bow = -.28; g.curl = -.05; g.tilt = k.hitDir * .16; g.headYaw = k.hitDir * .5; g.headPitch = .25; g.hipZ = -.08;
         g.lA = g.rA = .45; g.lF = g.rF = 1.55; g.lE = g.rE = 2.0; g.lT = g.rT = .3;
         break;
     }
